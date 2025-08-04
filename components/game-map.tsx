@@ -14,6 +14,7 @@ import {
   calculateAttackRange,
 } from "@/utils/pathfinding"
 import { getTerrainData } from "@/utils/terrain-data"
+import { generateRealisticTerrain } from "@/utils/terrain-generator"
 import WeaponSelection from "@/components/weapon-selection"
 import TargetSelection from "@/components/target-selection"
 import CombatAnimation from "@/components/combat-animation"
@@ -327,58 +328,32 @@ export default function GameMap() {
     },
   ])
 
-  // Define terrain types with their properties
-  const terrainTypes = [
-    { type: "grass", image: "/tiles/grass.png", weight: 40 },
-    { type: "forest", image: "/tiles/tree.png", weight: 25 },
-    { type: "mountain", image: "/tiles/mountain.png", weight: 15 },
-    { type: "mountainPeak", image: "/tiles/mountain-peak.png", weight: 8 },
-    { type: "water", image: "/tiles/water.png", weight: 5 },
-    { type: "beach", image: "/tiles/beach.png", weight: 4 },
-    { type: "wall", image: "/tiles/wall.png", weight: 3 },
-  ]
-
-  // Initialize map with proper terrain data
+  // Initialize map with realistic terrain generation
   const [gameMap, setGameMap] = useState<Tile[][]>(() => {
-    const map: Tile[][] = Array(10)
-      .fill(null)
-      .map((_, y) =>
-        Array(10)
-          .fill(null)
-          .map((_, x) => {
-            // Weighted random terrain selection
-            const totalWeight = terrainTypes.reduce((sum, t) => sum + t.weight, 0)
-            let random = Math.random() * totalWeight
-            let selectedTerrain = terrainTypes[0] // default to grass
+    const terrainTiles = generateRealisticTerrain(10, 10)
 
-            for (const terrain of terrainTypes) {
-              random -= terrain.weight
-              if (random <= 0) {
-                selectedTerrain = terrain
-                break
-              }
-            }
-
-            const terrainData = getTerrainData(selectedTerrain.type)
-
-            return {
-              id: `${x}-${y}`,
-              type: selectedTerrain.type,
-              image: selectedTerrain.image,
-              movementCost: terrainData.movementCost,
-              impassable: terrainData.impassable,
-            }
-          }),
-      )
+    // Convert terrain tiles to game tiles with proper data
+    const map: Tile[][] = terrainTiles.map((row, y) =>
+      row.map((terrainTile, x) => {
+        const terrainData = getTerrainData(terrainTile.type)
+        return {
+          id: `${x}-${y}`,
+          type: terrainTile.type,
+          image: terrainTile.image,
+          movementCost: terrainData.movementCost,
+          impassable: terrainData.impassable,
+        }
+      }),
+    )
 
     // Place units on map (ensure they're on passable terrain)
-    const placeUnit = (unit: Unit, x: number, y: number) => {
+    const placeUnit = (unit: Unit, preferredX: number, preferredY: number) => {
       // Find nearest passable tile if the target is impassable
-      for (let radius = 0; radius < 5; radius++) {
+      for (let radius = 0; radius < 8; radius++) {
         for (let dy = -radius; dy <= radius; dy++) {
           for (let dx = -radius; dx <= radius; dx++) {
-            const newX = x + dx
-            const newY = y + dy
+            const newX = preferredX + dx
+            const newY = preferredY + dy
             if (
               newX >= 0 &&
               newX < 10 &&
