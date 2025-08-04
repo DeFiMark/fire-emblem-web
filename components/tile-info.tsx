@@ -26,8 +26,9 @@ export default function TileInfo({ tile, position }: TileInfoProps) {
       case "forest":
         return <Trees className="w-6 h-6 text-green-400" />
       case "mountain":
-      case "mountainPeak":
         return <Mountain className="w-6 h-6 text-gray-400" />
+      case "mountainPeak":
+        return <Mountain className="w-6 h-6 text-gray-300" />
       case "water":
         return <div className="w-6 h-6 text-blue-400">🌊</div>
       case "beach":
@@ -133,9 +134,8 @@ export default function TileInfo({ tile, position }: TileInfoProps) {
                     {terrainData.movementCost > 1 ? "s" : ""}
                   </div>
                   {tile.type === "forest" && <div>• Provides cover from ranged attacks</div>}
-                  {(tile.type === "mountain" || tile.type === "mountainPeak") && (
-                    <div>• Difficult terrain, high defensive value</div>
-                  )}
+                  {tile.type === "mountain" && <div>• Difficult terrain, high defensive value</div>}
+                  {tile.type === "mountainPeak" && <div>• Difficult terrain, high defensive value</div>}
                   {tile.type === "grass" && <div>• Open terrain, no movement penalties</div>}
                 </>
               ) : (

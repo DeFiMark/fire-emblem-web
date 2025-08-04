@@ -329,13 +329,13 @@ export default function GameMap() {
 
   // Define terrain types with their properties
   const terrainTypes = [
-    { type: "grass", image: "/tiles/grass.png", weight: 50 },
+    { type: "grass", image: "/tiles/grass.png", weight: 40 },
     { type: "forest", image: "/tiles/tree.png", weight: 25 },
     { type: "mountain", image: "/tiles/mountain.png", weight: 15 },
-    { type: "mountainPeak", image: "/tiles/mountain-peak.png", weight: 5 },
-    { type: "water", image: "/tiles/water.png", weight: 3 },
-    { type: "beach", image: "/tiles/beach.png", weight: 1 },
-    { type: "wall", image: "/tiles/wall.png", weight: 1 },
+    { type: "mountainPeak", image: "/tiles/mountain-peak.png", weight: 8 },
+    { type: "water", image: "/tiles/water.png", weight: 5 },
+    { type: "beach", image: "/tiles/beach.png", weight: 4 },
+    { type: "wall", image: "/tiles/wall.png", weight: 3 },
   ]
 
   // Initialize map with proper terrain data
