@@ -13,6 +13,7 @@ import {
   findPath,
   calculateAttackRange,
 } from "@/utils/pathfinding"
+import { getTerrainData } from "@/utils/terrain-data"
 import WeaponSelection from "@/components/weapon-selection"
 import TargetSelection from "@/components/target-selection"
 import CombatAnimation from "@/components/combat-animation"
@@ -80,10 +81,11 @@ interface Unit {
 
 interface Tile {
   id: string
-  type: "grass" | "forest" | "mountain"
+  type: string
   image: string
   movementCost: number
   unit?: Unit
+  impassable?: boolean
 }
 
 export default function GameMap() {
@@ -325,26 +327,78 @@ export default function GameMap() {
     },
   ])
 
-  // Initialize map with units
+  // Define terrain types with their properties
+  const terrainTypes = [
+    { type: "grass", image: "/tiles/grass.png", weight: 50 },
+    { type: "forest", image: "/tiles/tree.png", weight: 25 },
+    { type: "mountain", image: "/tiles/mountain.png", weight: 15 },
+    { type: "mountainPeak", image: "/tiles/mountain-peak.png", weight: 5 },
+    { type: "water", image: "/tiles/water.png", weight: 3 },
+    { type: "beach", image: "/tiles/beach.png", weight: 1 },
+    { type: "wall", image: "/tiles/wall.png", weight: 1 },
+  ]
+
+  // Initialize map with proper terrain data
   const [gameMap, setGameMap] = useState<Tile[][]>(() => {
     const map: Tile[][] = Array(10)
       .fill(null)
       .map((_, y) =>
         Array(10)
           .fill(null)
-          .map((_, x) => ({
-            id: `${x}-${y}`,
-            type: Math.random() > 0.7 ? "forest" : ("grass" as "grass" | "forest" | "mountain"),
-            image: Math.random() > 0.7 ? "/tiles/tree.png" : "/tiles/grass.png",
-            movementCost: Math.random() > 0.7 ? 2 : 1,
-          })),
+          .map((_, x) => {
+            // Weighted random terrain selection
+            const totalWeight = terrainTypes.reduce((sum, t) => sum + t.weight, 0)
+            let random = Math.random() * totalWeight
+            let selectedTerrain = terrainTypes[0] // default to grass
+
+            for (const terrain of terrainTypes) {
+              random -= terrain.weight
+              if (random <= 0) {
+                selectedTerrain = terrain
+                break
+              }
+            }
+
+            const terrainData = getTerrainData(selectedTerrain.type)
+
+            return {
+              id: `${x}-${y}`,
+              type: selectedTerrain.type,
+              image: selectedTerrain.image,
+              movementCost: terrainData.movementCost,
+              impassable: terrainData.impassable,
+            }
+          }),
       )
 
-    // Place units on map
-    map[1][1].unit = units.find((u) => u.id === "eliwood")
-    map[2][2].unit = units.find((u) => u.id === "dorcas")
-    map[7][7].unit = units.find((u) => u.id === "enemy-archer")
-    map[8][8].unit = units.find((u) => u.id === "black-knight")
+    // Place units on map (ensure they're on passable terrain)
+    const placeUnit = (unit: Unit, x: number, y: number) => {
+      // Find nearest passable tile if the target is impassable
+      for (let radius = 0; radius < 5; radius++) {
+        for (let dy = -radius; dy <= radius; dy++) {
+          for (let dx = -radius; dx <= radius; dx++) {
+            const newX = x + dx
+            const newY = y + dy
+            if (
+              newX >= 0 &&
+              newX < 10 &&
+              newY >= 0 &&
+              newY < 10 &&
+              !map[newY][newX].impassable &&
+              !map[newY][newX].unit
+            ) {
+              map[newY][newX].unit = unit
+              return
+            }
+          }
+        }
+      }
+    }
+
+    placeUnit(units.find((u) => u.id === "eliwood")!, 1, 1)
+    placeUnit(units.find((u) => u.id === "dorcas")!, 2, 2)
+    placeUnit(units.find((u) => u.id === "enemy-archer")!, 7, 7)
+    placeUnit(units.find((u) => u.id === "black-knight")!, 8, 8)
 
     return map
   })

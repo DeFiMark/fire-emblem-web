@@ -1,4 +1,5 @@
 // Pathfinding utilities for Fire Emblem movement system
+import { getTerrainData } from "./terrain-data"
 
 export interface Position {
   x: number
@@ -14,7 +15,7 @@ export interface PathNode {
 
 export interface Tile {
   id: string
-  type: "grass" | "forest" | "mountain" | "water" | "wall"
+  type: string
   image: string
   movementCost: number
   unit?: any
@@ -68,15 +69,16 @@ export function calculateMovementRange(
       if (visited.has(neighborKey)) continue
 
       const tile = map[newY][newX]
+      const terrainData = getTerrainData(tile.type)
 
       // Check if tile is passable
-      if (tile.impassable && !isFlier) continue
+      if (terrainData.impassable && !isFlier) continue
 
       // Check if tile is occupied by another unit
       if (tile.unit && !(tile.unit.x === startX && tile.unit.y === startY)) continue
 
       // Calculate movement cost
-      const moveCost = isFlier ? 1 : tile.movementCost
+      const moveCost = isFlier ? 1 : terrainData.movementCost
       const newCost = current.cost + moveCost
 
       // Only add if within movement range
@@ -148,10 +150,12 @@ export function findPath(
       if (visited.has(neighborKey)) continue
 
       const tile = map[newY][newX]
-      if (tile.impassable && !isFlier) continue
+      const terrainData = getTerrainData(tile.type)
+
+      if (terrainData.impassable && !isFlier) continue
       if (tile.unit && !(tile.unit.x === startX && tile.unit.y === startY)) continue
 
-      const moveCost = isFlier ? 1 : tile.movementCost
+      const moveCost = isFlier ? 1 : terrainData.movementCost
       const newCost = current.cost + moveCost
 
       if (newCost <= maxMovement) {
