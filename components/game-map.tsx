@@ -24,6 +24,8 @@ import { applyCombatResult, levelUpUnit } from "@/lib/combat-utils"
 import ExpPopup from "@/components/exp-popup"
 import { UnitManager } from "@/lib/unit-manager"
 import type { Unit } from "@/lib/types"
+import { EnemyAI } from "@/lib/enemy-ai"
+import EnemyTurnDisplay from "@/components/enemy-turn-display"
 
 interface Tile {
   id: string
@@ -73,6 +75,11 @@ export default function GameMap() {
     leveledUp: boolean
     statGains?: Record<string, number>
   } | null>(null)
+
+  const [enemyAI, setEnemyAI] = useState<EnemyAI | null>(null)
+  const [isEnemyTurnActive, setIsEnemyTurnActive] = useState(false)
+  const [currentEnemyUnit, setCurrentEnemyUnit] = useState<Unit | null>(null)
+  const [enemyActionText, setEnemyActionText] = useState("")
 
   // Initialize unit manager
   const unitManager = useRef(new UnitManager())
@@ -337,6 +344,10 @@ export default function GameMap() {
     unitManager.current.addUnit(units.find((u) => u.id === "dorcas")!, { x: 1, y: 2 })
     unitManager.current.addUnit(units.find((u) => u.id === "enemy-archer")!, { x: 4, y: 1 })
     unitManager.current.addUnit(units.find((u) => u.id === "black-knight")!, { x: 8, y: 8 })
+
+    // Initialize the AI system
+    const ai = new EnemyAI(unitManager.current, gameMap)
+    setEnemyAI(ai)
 
     // Validate integrity
     const validation = unitManager.current.validateIntegrity()
@@ -822,15 +833,75 @@ export default function GameMap() {
     setShowPhaseTransition(false)
 
     if (currentPhase === "Enemy") {
-      // Enemy phase logic would go here
-      setTimeout(() => {
-        // After enemy phase, start new player turn
-        setCurrentPhase("Player")
-        setTurnNumber((prev) => prev + 1)
-        setMovedUnits(new Set()) // Reset moved units for new turn
-        setShowPhaseTransition(true)
-      }, 2000)
+      // Start enemy phase
+      setIsEnemyTurnActive(true)
+      executeEnemyPhase()
     }
+  }
+
+  const executeEnemyPhase = async () => {
+    if (!enemyAI) return
+
+    const enemyUnits = unitManager.current.getUnitsByTeam("enemy")
+
+    for (const { unit } of enemyUnits) {
+      // Show current enemy unit
+      setCurrentEnemyUnit(unit)
+      setEnemyActionText("Thinking...")
+
+      // Wait a bit to show the unit
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+
+      // Generate AI action
+      const action = enemyAI.generateAction(unit)
+
+      // Execute the action
+      switch (action.type) {
+        case "move":
+          if (action.targetPosition) {
+            setEnemyActionText(`Moving toward player units...`)
+            await new Promise((resolve) => setTimeout(resolve, 800))
+
+            // Move the unit
+            unitManager.current.moveUnit(unit.id, action.targetPosition)
+
+            // Check if can attack after moving
+            if (action.targetUnitId) {
+              setEnemyActionText("Preparing to attack...")
+              await new Promise((resolve) => setTimeout(resolve, 800))
+              // TODO: Implement enemy attack logic later
+            }
+          }
+          break
+
+        case "attack":
+          setEnemyActionText("Attacking!")
+          await new Promise((resolve) => setTimeout(resolve, 1000))
+          // TODO: Implement enemy attack logic later
+          break
+
+        case "wait":
+          setEnemyActionText("Waiting...")
+          await new Promise((resolve) => setTimeout(resolve, 800))
+          break
+      }
+
+      // Wait between units
+      await new Promise((resolve) => setTimeout(resolve, 500))
+    }
+
+    // End enemy phase
+    setIsEnemyTurnActive(false)
+    setCurrentEnemyUnit(null)
+    setEnemyActionText("")
+
+    // Wait a bit then transition back to player phase
+    setTimeout(() => {
+      setCurrentPhase("Player")
+      setTurnNumber((prev) => prev + 1)
+      setMovedUnits(new Set()) // Reset moved units for new turn
+      setShowPhaseTransition(true)
+    }, 1000)
   }
 
   const renderTile = (tile: Tile, x: number, y: number) => {
@@ -860,21 +931,17 @@ export default function GameMap() {
     return (
       <div
         key={`${x}-${y}`}
-        className={`relative w-16 h-16 border ${
-          isSelected ? "border-2 border-yellow-400 bg-yellow-400/20" : "border-gray-600"
-        }`}
-        style={{ boxSizing: "border-box" }}
+        className={`relative w-16 h-16 border ${isSelected ? "border-2 border-yellow-400" : "border-gray-600"}`}
+        style={{
+          boxSizing: "border-box",
+          backgroundImage: `url(${tile.image})`,
+          backgroundSize: "cover",
+          backgroundPosition: "center",
+          backgroundRepeat: "no-repeat",
+        }}
       >
-        {/* Tile background */}
-        <div
-          className="absolute inset-0"
-          style={{
-            backgroundImage: `url(${tile.image})`,
-            backgroundSize: "cover",
-            backgroundPosition: "center",
-            backgroundRepeat: "no-repeat",
-          }}
-        />
+        {/* Selection highlight */}
+        {isSelected && <div className="absolute inset-0 bg-yellow-400/20 pointer-events-none" />}
 
         {/* Movement/Attack range overlay */}
         {overlayClass && <div className={`absolute inset-0 ${overlayClass} pointer-events-none`} />}
@@ -1089,6 +1156,10 @@ export default function GameMap() {
           statGains={expPopupData.statGains}
           onComplete={handleExpPopupComplete}
         />
+      )}
+
+      {isEnemyTurnActive && (
+        <EnemyTurnDisplay currentUnit={currentEnemyUnit} action={enemyActionText} isVisible={isEnemyTurnActive} />
       )}
     </div>
   )
