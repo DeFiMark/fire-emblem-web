@@ -419,6 +419,20 @@ export default function GameMap() {
     return unitManager.current.getAdjacentUnits(position, "player").filter(({ unit }) => unit.id !== activeUnit.id)
   }
 
+  // Add a state reset function to prevent the exploit completely
+  const resetUnitSelection = () => {
+    setGameState("normal")
+    setActiveUnit(null)
+    setActiveUnitPosition(null)
+    setOriginalUnitPosition(null)
+    setSelectedUnit(null)
+    setMovementRange(new Set())
+    setAttackRange(new Set())
+    setEnemyMovementRange(new Set())
+    setEnemyAttackRange(new Set())
+    setCurrentPath([])
+  }
+
   const handleAPress = () => {
     const unit = unitManager.current.getUnitAtPosition(selectedTile)
 
@@ -531,14 +545,19 @@ export default function GameMap() {
       setEnemyAttackRange(new Set())
       setCurrentPath([])
     } else if (gameState === "unit-moved") {
-      // Cancel move - return unit to original position
-      if (activeUnit && originalUnitPosition && activeUnitPosition) {
-        // Only move back if the unit actually moved
-        if (originalUnitPosition.x !== activeUnitPosition.x || originalUnitPosition.y !== activeUnitPosition.y) {
-          unitManager.current.moveUnit(activeUnit.id, originalUnitPosition)
-        }
+      // Cancel move - ALWAYS return unit to original position and clear moved status
+      if (activeUnit && originalUnitPosition) {
+        unitManager.current.moveUnit(activeUnit.id, originalUnitPosition)
         setSelectedTile(originalUnitPosition)
         setActiveUnitPosition(originalUnitPosition)
+
+        // Clear the unit from moved units set if it was there
+        setMovedUnits((prev) => {
+          const newSet = new Set(prev)
+          newSet.delete(activeUnit.id)
+          return newSet
+        })
+
         setGameState("unit-selected")
         setShowActionMenu(false)
       }
@@ -760,6 +779,13 @@ export default function GameMap() {
   }
 
   const handleActionMenuCancel = () => {
+    if (activeUnit && originalUnitPosition && activeUnitPosition) {
+      // Return to original position if unit moved
+      if (originalUnitPosition.x !== activeUnitPosition.x || originalUnitPosition.y !== activeUnitPosition.y) {
+        unitManager.current.moveUnit(activeUnit.id, originalUnitPosition)
+        setSelectedTile(originalUnitPosition)
+      }
+    }
     setShowActionMenu(false)
     setGameState("unit-selected")
   }
@@ -834,33 +860,28 @@ export default function GameMap() {
     return (
       <div
         key={`${x}-${y}`}
-        className={`relative w-16 h-16 ${
-          isSelected ? "border-2 border-yellow-400 bg-yellow-400/20" : "border border-gray-600"
+        className={`relative w-16 h-16 border ${
+          isSelected ? "border-2 border-yellow-400 bg-yellow-400/20" : "border-gray-600"
         }`}
-        style={{
-          backgroundImage: `url(${tile.image})`,
-          backgroundSize: "cover",
-          backgroundPosition: "center",
-          backgroundRepeat: "no-repeat",
-          boxSizing: "border-box",
-        }}
+        style={{ boxSizing: "border-box" }}
       >
-        {/* Ensure tile image is visible even with overlays */}
+        {/* Tile background */}
         <div
-          className="absolute inset-0 opacity-90"
+          className="absolute inset-0"
           style={{
             backgroundImage: `url(${tile.image})`,
             backgroundSize: "cover",
             backgroundPosition: "center",
             backgroundRepeat: "no-repeat",
-            zIndex: 1,
           }}
         />
 
-        {overlayClass && <div className={`absolute inset-0 ${overlayClass} pointer-events-none z-10`} />}
+        {/* Movement/Attack range overlay */}
+        {overlayClass && <div className={`absolute inset-0 ${overlayClass} pointer-events-none`} />}
 
+        {/* Unit */}
         {unit && (
-          <div className="absolute inset-0 flex items-center justify-center z-20">
+          <div className="absolute inset-0 flex items-center justify-center">
             <img
               src={unit.image || "/placeholder.svg"}
               alt={unit.name}
