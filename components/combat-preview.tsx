@@ -1,8 +1,6 @@
 "use client"
 
 import { useEffect } from "react"
-import { Card, CardContent, CardHeader } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
 
 interface Unit {
   id: string
@@ -62,7 +60,7 @@ export default function CombatPreview({ attacker, defender, onConfirm, onCancel 
   // Calculate combat stats
   const calculateCombatStats = (unit: Unit, isAttacker: boolean) => {
     const weapon = unit.inventory.find((w) => w.equipped)
-    if (!weapon) return { attack: 0, hit: 0, crit: 0, avoid: 0 }
+    if (!weapon) return { attack: 0, hit: 0, crit: 0, avoid: 0, weapon }
 
     const attack = unit.stats.str + weapon.might
     const hit = unit.stats.skill * 2 + weapon.hit
@@ -82,175 +80,92 @@ export default function CombatPreview({ attacker, defender, onConfirm, onCancel 
   const attackerDamage = Math.max(0, attackerStats.attack - defender.stats.def)
   const defenderDamage = Math.max(0, defenderStats.attack - attacker.stats.def)
 
+  const getWeaponIcon = (type: string) => {
+    switch (type) {
+      case "sword":
+        return "⚔️"
+      case "lance":
+        return "🔱"
+      case "axe":
+        return "🪓"
+      case "bow":
+        return "🏹"
+      case "magic":
+        return "✨"
+      default:
+        return "⚔️"
+    }
+  }
+
   return (
-    <div className="fixed inset-0 flex items-center justify-center z-50 bg-black/50">
-      <Card className="bg-gradient-to-b from-slate-700 to-slate-800 border-2 border-yellow-400 shadow-2xl max-w-2xl w-full mx-4">
-        <CardHeader className="pb-2">
-          <div className="text-center">
-            <h3 className="text-xl font-bold text-yellow-400">Combat Forecast</h3>
-            <p className="text-sm text-gray-300">Preview the upcoming battle</p>
-          </div>
-        </CardHeader>
+    <div className="fixed top-4 right-4 z-50">
+      <div
+        className="bg-gradient-to-b from-amber-600 to-amber-700 border-4 border-yellow-300 rounded-lg shadow-2xl"
+        style={{ width: "280px" }}
+      >
+        {/* Header with attacker info */}
+        <div className="bg-gradient-to-r from-amber-500 to-amber-600 px-3 py-2 flex items-center space-x-2 border-b-2 border-yellow-300">
+          <span className="text-lg">{getWeaponIcon(attackerStats.weapon?.type || "sword")}</span>
+          <span className="text-white font-bold text-lg">{attacker.name}</span>
+        </div>
 
-        <CardContent className="space-y-4">
-          <div className="grid grid-cols-2 gap-6">
-            {/* Attacker */}
-            <div className="space-y-3">
-              <div className="flex items-center space-x-3">
-                <img
-                  src={attacker.image || "/placeholder.svg"}
-                  alt={attacker.name}
-                  className="w-16 h-16 object-contain border-2 border-blue-400 rounded bg-blue-900/50"
-                />
-                <div>
-                  <h4 className="font-bold text-blue-400">{attacker.name}</h4>
-                  <p className="text-sm text-gray-300">{attacker.class}</p>
-                  <Badge variant="outline" className="border-blue-400 text-blue-400 bg-blue-900/20">
-                    Player
-                  </Badge>
-                </div>
-              </div>
-
-              {attackerStats.weapon && (
-                <div className="bg-blue-900/30 p-3 rounded border border-blue-600">
-                  <div className="text-sm font-semibold text-blue-300 mb-2">{attackerStats.weapon.name}</div>
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    <div className="flex justify-between">
-                      <span className="text-orange-400">Damage:</span>
-                      <span className="text-white font-bold">{attackerDamage}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-green-400">Hit:</span>
-                      <span className="text-white font-bold">{attackerHitRate}%</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-red-400">Crit:</span>
-                      <span className="text-white font-bold">{attackerStats.crit}%</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-yellow-400">Avoid:</span>
-                      <span className="text-white font-bold">{attackerStats.avoid}</span>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* HP Display */}
-              <div className="text-center">
-                <div className="text-sm text-gray-400">HP</div>
-                <div className="text-2xl font-bold text-blue-400">
-                  {attacker.stats.hp}/{attacker.stats.maxHp}
-                </div>
-                <div className="w-full bg-gray-700 rounded-full h-2 mt-1">
-                  <div
-                    className="bg-blue-400 h-2 rounded-full transition-all"
-                    style={{ width: `${(attacker.stats.hp / attacker.stats.maxHp) * 100}%` }}
-                  />
-                </div>
-              </div>
+        {/* Combat stats grid */}
+        <div className="grid grid-cols-2 text-center">
+          {/* Left column - Attacker stats */}
+          <div className="bg-gradient-to-b from-red-500 to-red-600 text-white">
+            <div className="py-1 px-2 border-b border-red-400">
+              <div className="text-xs text-red-100">HP</div>
+              <div className="text-lg font-bold">{attacker.stats.hp}</div>
             </div>
-
-            {/* VS Divider */}
-            <div className="flex items-center justify-center">
-              <div className="text-center">
-                <div className="text-3xl font-bold text-yellow-400 mb-2">VS</div>
-                <div className="text-xs text-gray-400">{defenderStats.weapon ? "Can Counter" : "No Counter"}</div>
-              </div>
+            <div className="py-1 px-2 border-b border-red-400">
+              <div className="text-xs text-red-100">Mt</div>
+              <div className="text-lg font-bold">{attackerDamage}</div>
             </div>
-
-            {/* Defender */}
-            <div className="space-y-3">
-              <div className="flex items-center space-x-3">
-                <img
-                  src={defender.image || "/placeholder.svg"}
-                  alt={defender.name}
-                  className="w-16 h-16 object-contain border-2 border-red-400 rounded bg-red-900/50"
-                />
-                <div>
-                  <h4 className="font-bold text-red-400">{defender.name}</h4>
-                  <p className="text-sm text-gray-300">{defender.class}</p>
-                  <Badge variant="outline" className="border-red-400 text-red-400 bg-red-900/20">
-                    Enemy
-                  </Badge>
-                </div>
-              </div>
-
-              {defenderStats.weapon && (
-                <div className="bg-red-900/30 p-3 rounded border border-red-600">
-                  <div className="text-sm font-semibold text-red-300 mb-2">{defenderStats.weapon.name}</div>
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    <div className="flex justify-between">
-                      <span className="text-orange-400">Damage:</span>
-                      <span className="text-white font-bold">{defenderDamage}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-green-400">Hit:</span>
-                      <span className="text-white font-bold">{defenderHitRate}%</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-red-400">Crit:</span>
-                      <span className="text-white font-bold">{defenderStats.crit}%</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-yellow-400">Avoid:</span>
-                      <span className="text-white font-bold">{defenderStats.avoid}</span>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* HP Display */}
-              <div className="text-center">
-                <div className="text-sm text-gray-400">HP</div>
-                <div className="text-2xl font-bold text-red-400">
-                  {defender.stats.hp}/{defender.stats.maxHp}
-                </div>
-                <div className="w-full bg-gray-700 rounded-full h-2 mt-1">
-                  <div
-                    className="bg-red-400 h-2 rounded-full transition-all"
-                    style={{ width: `${(defender.stats.hp / defender.stats.maxHp) * 100}%` }}
-                  />
-                </div>
-              </div>
+            <div className="py-1 px-2 border-b border-red-400">
+              <div className="text-xs text-red-100">Hit</div>
+              <div className="text-lg font-bold">{attackerHitRate}</div>
+            </div>
+            <div className="py-1 px-2">
+              <div className="text-xs text-red-100">Crit</div>
+              <div className="text-lg font-bold">{attackerStats.crit}</div>
             </div>
           </div>
 
-          {/* Battle Outcome Prediction */}
-          <div className="border-t border-gray-600 pt-4">
-            <div className="text-center space-y-2">
-              <div className="text-sm font-semibold text-yellow-400">Battle Outcome</div>
-              <div className="grid grid-cols-2 gap-4 text-sm">
-                <div className="text-center">
-                  <div className="text-blue-400 font-semibold">
-                    {attackerHitRate > 0 ? `${attackerDamage} damage` : "Miss"}
-                  </div>
-                  <div className="text-xs text-gray-400">{attackerHitRate}% chance to hit</div>
-                </div>
-                <div className="text-center">
-                  <div className="text-red-400 font-semibold">
-                    {defenderStats.weapon && defenderHitRate > 0
-                      ? `${defenderDamage} damage`
-                      : defenderStats.weapon
-                        ? "Miss"
-                        : "No Counter"}
-                  </div>
-                  <div className="text-xs text-gray-400">
-                    {defenderStats.weapon ? `${defenderHitRate}% chance to hit` : "Cannot counter"}
-                  </div>
-                </div>
-              </div>
+          {/* Right column - Defender stats */}
+          <div className="bg-gradient-to-b from-blue-500 to-blue-600 text-white">
+            <div className="py-1 px-2 border-b border-blue-400">
+              <div className="text-xs text-blue-100">HP</div>
+              <div className="text-lg font-bold">{defender.stats.hp}</div>
+            </div>
+            <div className="py-1 px-2 border-b border-blue-400">
+              <div className="text-xs text-blue-100">Mt</div>
+              <div className="text-lg font-bold">{defenderStats.weapon ? defenderDamage : "--"}</div>
+            </div>
+            <div className="py-1 px-2 border-b border-blue-400">
+              <div className="text-xs text-blue-100">Hit</div>
+              <div className="text-lg font-bold">{defenderStats.weapon ? defenderHitRate : "--"}</div>
+            </div>
+            <div className="py-1 px-2">
+              <div className="text-xs text-blue-100">Crit</div>
+              <div className="text-lg font-bold">{defenderStats.weapon ? defenderStats.crit : "--"}</div>
             </div>
           </div>
+        </div>
 
-          {/* Controls */}
-          <div className="flex justify-center space-x-4 pt-4 border-t border-gray-600">
-            <div className="text-sm text-gray-400 text-center">
-              <div className="font-semibold text-white mb-1">Confirm Attack?</div>
-              <div>A: Attack • S: Cancel</div>
-            </div>
+        {/* Footer with defender info */}
+        <div className="bg-gradient-to-r from-amber-500 to-amber-600 px-3 py-2 flex items-center space-x-2 border-t-2 border-yellow-300">
+          <span className="text-white font-bold text-sm">{defender.name}</span>
+          <div className="flex items-center space-x-1 ml-auto">
+            <span className="text-sm">{getWeaponIcon(defenderStats.weapon?.type || "sword")}</span>
+            <span className="text-white text-sm">{defenderStats.weapon?.name || "No Weapon"}</span>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+
+        {/* Controls hint */}
+        <div className="bg-amber-800 px-3 py-1 text-center">
+          <div className="text-xs text-amber-200">A: Attack • S: Cancel</div>
+        </div>
+      </div>
     </div>
   )
 }
