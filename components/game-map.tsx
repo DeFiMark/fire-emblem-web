@@ -14,7 +14,6 @@ import {
   calculateAttackRange,
 } from "@/utils/pathfinding"
 import { getTerrainData } from "@/utils/terrain-data"
-import { generateRealisticTerrain } from "@/utils/terrain-generator"
 import WeaponSelection from "@/components/weapon-selection"
 import TargetSelection from "@/components/target-selection"
 import CombatAnimation from "@/components/combat-animation"
@@ -330,53 +329,49 @@ export default function GameMap() {
     },
   ])
 
-  // Initialize map with realistic terrain generation
+  // Create a simple testing map - mostly grass with some variety but no water barriers
   const [gameMap, setGameMap] = useState<Tile[][]>(() => {
-    const terrainTiles = generateRealisticTerrain(10, 10)
+    const map: Tile[][] = Array(10)
+      .fill(null)
+      .map((_, y) =>
+        Array(10)
+          .fill(null)
+          .map((_, x) => {
+            // Create a simple map with mostly grass and some terrain variety
+            let tileType = "grass"
+            let tileImage = "/tiles/grass.png"
 
-    // Convert terrain tiles to game tiles with proper data
-    const map: Tile[][] = terrainTiles.map((row, y) =>
-      row.map((terrainTile, x) => {
-        const terrainData = getTerrainData(terrainTile.type)
-        return {
-          id: `${x}-${y}`,
-          type: terrainTile.type,
-          image: terrainTile.image,
-          movementCost: terrainData.movementCost,
-          impassable: terrainData.impassable,
-        }
-      }),
-    )
-
-    // Place units on map (ensure they're on passable terrain)
-    const placeUnit = (unit: Unit, preferredX: number, preferredY: number) => {
-      // Find nearest passable tile if the target is impassable
-      for (let radius = 0; radius < 8; radius++) {
-        for (let dy = -radius; dy <= radius; dy++) {
-          for (let dx = -radius; dx <= radius; dx++) {
-            const newX = preferredX + dx
-            const newY = preferredY + dy
-            if (
-              newX >= 0 &&
-              newX < 10 &&
-              newY >= 0 &&
-              newY < 10 &&
-              !map[newY][newX].impassable &&
-              !map[newY][newX].unit
-            ) {
-              map[newY][newX].unit = unit
-              return
+            // Add some forests and mountains but keep paths clear
+            if (Math.random() < 0.15 && y !== 1 && y !== 2 && y !== 3 && x !== 1 && x !== 2 && x !== 3 && x !== 4) {
+              if (Math.random() < 0.6) {
+                tileType = "forest"
+                tileImage = "/tiles/tree.png"
+              } else {
+                tileType = "mountain"
+                tileImage = "/tiles/mountain.png"
+              }
             }
-          }
-        }
-      }
-    }
 
-    // Place units closer together for testing
-    placeUnit(units.find((u) => u.id === "eliwood")!, 1, 1)
-    placeUnit(units.find((u) => u.id === "dorcas")!, 2, 2)
-    placeUnit(units.find((u) => u.id === "enemy-archer")!, 4, 3) // Much closer!
-    placeUnit(units.find((u) => u.id === "black-knight")!, 8, 8)
+            const terrainData = getTerrainData(tileType)
+
+            return {
+              id: `${x}-${y}`,
+              type: tileType,
+              image: tileImage,
+              movementCost: terrainData.movementCost,
+              impassable: terrainData.impassable,
+            }
+          }),
+      )
+
+    // Place units in strategic positions for easy testing
+    // Player units on the left
+    map[1][1].unit = units.find((u) => u.id === "eliwood")!
+    map[2][1].unit = units.find((u) => u.id === "dorcas")!
+
+    // Enemy units close by for testing
+    map[1][4].unit = units.find((u) => u.id === "enemy-archer")! // Very close for testing
+    map[8][8].unit = units.find((u) => u.id === "black-knight")! // Far away
 
     return map
   })
@@ -878,7 +873,7 @@ export default function GameMap() {
   }
 
   const handleTargetSelect = (target: any, position: { x: number; y: number }) => {
-    setCombatTarget(target.unit)
+    setCombatTarget(target)
     setCombatTargetPosition(position)
     setShowTargetSelection(false)
     setShowCombatPreview(true)
