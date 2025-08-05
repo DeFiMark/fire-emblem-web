@@ -1007,7 +1007,7 @@ export default function GameMap() {
       >
         {/* Tile background - ensure proper loading and fallback */}
         <div
-          className="absolute inset-0 bg-green-400"
+          className="absolute inset-0"
           style={{
             backgroundImage: `url(${tile.image})`,
             backgroundSize: "cover",
@@ -1015,7 +1015,7 @@ export default function GameMap() {
             backgroundRepeat: "no-repeat",
           }}
         >
-          {/* Fallback color pattern based on tile type */}
+          {/* Fallback color pattern based on tile type - only show if image fails to load */}
           <div
             className={`absolute inset-0 ${
               tile.type === "grass"
@@ -1031,12 +1031,19 @@ export default function GameMap() {
                         : tile.type === "wall"
                           ? "bg-gray-700"
                           : "bg-green-400"
-            } opacity-80`}
+            }`}
+            style={{
+              // Only show fallback if image fails to load
+              backgroundImage: `url(${tile.image})`,
+              backgroundSize: "cover",
+              backgroundPosition: "center",
+              backgroundRepeat: "no-repeat",
+            }}
           />
 
-          {/* Tile type indicator */}
-          <div className="absolute inset-0 flex items-center justify-center">
-            <span className="text-xs font-bold text-white drop-shadow-md">
+          {/* Tile type indicator - positioned in corner */}
+          <div className="absolute top-0 right-0 p-0.5">
+            <span className="text-xs drop-shadow-md">
               {tile.type === "grass"
                 ? "🌱"
                 : tile.type === "forest"
