@@ -1005,16 +1005,54 @@ export default function GameMap() {
           boxSizing: "border-box",
         }}
       >
-        {/* Tile background - separate div for proper layering */}
+        {/* Tile background - ensure proper loading and fallback */}
         <div
-          className="absolute inset-0"
+          className="absolute inset-0 bg-green-400"
           style={{
             backgroundImage: `url(${tile.image})`,
             backgroundSize: "cover",
             backgroundPosition: "center",
             backgroundRepeat: "no-repeat",
           }}
-        />
+        >
+          {/* Fallback color pattern based on tile type */}
+          <div
+            className={`absolute inset-0 ${
+              tile.type === "grass"
+                ? "bg-green-400"
+                : tile.type === "forest"
+                  ? "bg-green-600"
+                  : tile.type === "mountain"
+                    ? "bg-gray-500"
+                    : tile.type === "water"
+                      ? "bg-blue-500"
+                      : tile.type === "beach"
+                        ? "bg-yellow-400"
+                        : tile.type === "wall"
+                          ? "bg-gray-700"
+                          : "bg-green-400"
+            } opacity-80`}
+          />
+
+          {/* Tile type indicator */}
+          <div className="absolute inset-0 flex items-center justify-center">
+            <span className="text-xs font-bold text-white drop-shadow-md">
+              {tile.type === "grass"
+                ? "🌱"
+                : tile.type === "forest"
+                  ? "🌲"
+                  : tile.type === "mountain"
+                    ? "⛰️"
+                    : tile.type === "water"
+                      ? "🌊"
+                      : tile.type === "beach"
+                        ? "🏖️"
+                        : tile.type === "wall"
+                          ? "🧱"
+                          : "🌱"}
+            </span>
+          </div>
+        </div>
 
         {/* Selection highlight */}
         {isSelected && <div className="absolute inset-0 bg-yellow-400/20 pointer-events-none" />}

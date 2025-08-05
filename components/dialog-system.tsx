@@ -164,8 +164,8 @@ export default function DialogSystem({ scene, onComplete, onSkip }: DialogSystem
         <div className="absolute inset-0 bg-black/40" />
       </div>
 
-      {/* Characters */}
-      <div className="absolute inset-0 flex items-center justify-between px-16">
+      {/* Characters - positioned in the middle-lower area, above dialog box */}
+      <div className="absolute inset-0 flex items-end justify-between px-16 pb-48">
         {scene.characters.map((character, index) => {
           const isActive = character.id === currentLine?.characterId
           const position = character.position || (index === 0 ? "left" : "right")
@@ -174,20 +174,20 @@ export default function DialogSystem({ scene, onComplete, onSkip }: DialogSystem
             <div
               key={character.id}
               className={`relative transition-all duration-500 ${
-                position === "left" ? "self-end" : position === "right" ? "self-end ml-auto" : "self-center mx-auto"
-              } ${isActive ? "scale-105 brightness-110" : "scale-95 brightness-75"}`}
+                position === "left" ? "" : position === "right" ? "ml-auto" : "mx-auto"
+              } ${isActive ? "scale-110 brightness-110 z-10" : "scale-95 brightness-75"}`}
             >
               <img
                 src={character.image || "/placeholder.svg"}
                 alt={character.name}
-                className={`w-64 h-64 object-contain filter drop-shadow-2xl transition-all duration-300 ${
+                className={`w-80 h-80 object-contain filter drop-shadow-2xl transition-all duration-300 ${
                   position === "right" ? "scale-x-[-1]" : ""
                 } ${getCharacterEmotion(currentLine?.emotion)}`}
               />
 
               {isActive && (
-                <div className="absolute -top-8 left-1/2 transform -translate-x-1/2">
-                  <div className="bg-yellow-400 text-black px-3 py-1 rounded-full text-sm font-bold">
+                <div className="absolute -top-12 left-1/2 transform -translate-x-1/2">
+                  <div className="bg-yellow-400 text-black px-4 py-2 rounded-full text-lg font-bold border-2 border-white shadow-lg">
                     {character.name}
                   </div>
                 </div>
@@ -197,7 +197,7 @@ export default function DialogSystem({ scene, onComplete, onSkip }: DialogSystem
         })}
       </div>
 
-      {/* Dialog Box */}
+      {/* Dialog Box - positioned at bottom with proper spacing */}
       <div className="absolute bottom-0 left-0 right-0 p-8">
         <Card className="bg-gradient-to-r from-blue-900/95 to-blue-800/95 border-2 border-yellow-400 backdrop-blur-sm">
           <CardContent className="p-6">
