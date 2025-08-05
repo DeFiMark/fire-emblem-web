@@ -441,8 +441,20 @@ export default function GameMap() {
 
   // Add function to check if all player units have moved
   const checkAllPlayerUnitsMoved = () => {
-    const playerUnits = units.filter((unit) => unit.team === "player")
-    return playerUnits.every((unit) => movedUnits.has(unit.id))
+    // Get all living player units from the current map state
+    const livingPlayerUnits: Unit[] = []
+
+    for (let y = 0; y < gameMap.length; y++) {
+      for (let x = 0; x < gameMap[y].length; x++) {
+        const unit = gameMap[y][x].unit
+        if (unit && unit.team === "player") {
+          livingPlayerUnits.push(unit)
+        }
+      }
+    }
+
+    // Check if all living player units have moved
+    return livingPlayerUnits.length > 0 && livingPlayerUnits.every((unit) => movedUnits.has(unit.id))
   }
 
   // Add function to find adjacent allies
@@ -625,15 +637,6 @@ export default function GameMap() {
         if (activeUnit) {
           setMovedUnits((prev) => {
             const newMovedUnits = new Set([...prev, activeUnit.id])
-
-            // Check if all player units have moved after this action
-            setTimeout(() => {
-              if (checkAllPlayerUnitsMoved()) {
-                setShowPhaseTransition(true)
-                setCurrentPhase("Enemy")
-              }
-            }, 100)
-
             return newMovedUnits
           })
         }
@@ -644,6 +647,14 @@ export default function GameMap() {
         setMovementRange(new Set())
         setAttackRange(new Set())
         setCurrentPath([])
+
+        // Check for phase transition after state updates
+        setTimeout(() => {
+          if (checkAllPlayerUnitsMoved()) {
+            setShowPhaseTransition(true)
+            setCurrentPhase("Enemy")
+          }
+        }, 100)
         break
       default:
         console.log(`Action selected: ${action}`)
@@ -673,15 +684,6 @@ export default function GameMap() {
       // Mark unit as moved
       setMovedUnits((prev) => {
         const newMovedUnits = new Set([...prev, activeUnit.id])
-
-        // Check if all player units have moved after this action
-        setTimeout(() => {
-          if (checkAllPlayerUnitsMoved()) {
-            setShowPhaseTransition(true)
-            setCurrentPhase("Enemy")
-          }
-        }, 100)
-
         return newMovedUnits
       })
     }
@@ -695,6 +697,14 @@ export default function GameMap() {
     setMovementRange(new Set())
     setAttackRange(new Set())
     setCurrentPath([])
+
+    // Check for phase transition after state updates
+    setTimeout(() => {
+      if (checkAllPlayerUnitsMoved()) {
+        setShowPhaseTransition(true)
+        setCurrentPhase("Enemy")
+      }
+    }, 100)
   }
 
   const handleTradeCancel = () => {
@@ -733,23 +743,14 @@ export default function GameMap() {
           return newMap
         })
       }
-    }
 
-    // Mark unit as moved (if still alive)
-    if (activeUnit && activeUnit.stats.hp > 0) {
-      setMovedUnits((prev) => {
-        const newMovedUnits = new Set([...prev, activeUnit.id])
-
-        // Check if all player units have moved after this action
-        setTimeout(() => {
-          if (checkAllPlayerUnitsMoved()) {
-            setShowPhaseTransition(true)
-            setCurrentPhase("Enemy")
-          }
-        }, 100)
-
-        return newMovedUnits
-      })
+      // Mark unit as moved (if still alive)
+      if (activeUnit && activeUnit.stats.hp > 0) {
+        setMovedUnits((prev) => {
+          const newMovedUnits = new Set([...prev, activeUnit.id])
+          return newMovedUnits
+        })
+      }
     }
 
     // Reset state
@@ -763,6 +764,14 @@ export default function GameMap() {
     setMovementRange(new Set())
     setAttackRange(new Set())
     setCurrentPath([])
+
+    // Check for phase transition after state updates
+    setTimeout(() => {
+      if (checkAllPlayerUnitsMoved()) {
+        setShowPhaseTransition(true)
+        setCurrentPhase("Enemy")
+      }
+    }, 100)
   }
 
   const handleActionMenuCancel = () => {
