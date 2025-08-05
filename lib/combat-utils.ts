@@ -1,5 +1,15 @@
 import type { Unit, Weapon, CombatResult } from "./types"
-import { getTerrainData } from "./terrain-data"
+
+// Terrain data for combat calculations
+const TERRAIN_DATA: Record<string, { defenseBonus: number; avoidBonus: number }> = {
+  grass: { defenseBonus: 0, avoidBonus: 0 },
+  forest: { defenseBonus: 1, avoidBonus: 20 },
+  mountain: { defenseBonus: 2, avoidBonus: 30 },
+  mountainPeak: { defenseBonus: 3, avoidBonus: 40 },
+  water: { defenseBonus: 0, avoidBonus: 0 },
+  beach: { defenseBonus: 0, avoidBonus: 0 },
+  wall: { defenseBonus: 0, avoidBonus: 0 },
+}
 
 export interface CombatStats {
   attack: number
@@ -37,8 +47,8 @@ export interface CombatOutcome {
  * EFFECTIVE SPEED = Speed - Math.max(0, weapon.weight - CON)
  */
 export function calculateEffectiveSpeed(unit: Unit, weapon: Weapon): number {
-  // For now, assume all weapons have weight 5 (can be added to weapon interface later)
-  const weaponWeight = 5
+  // Use weapon weight if available, otherwise default to 5
+  const weaponWeight = weapon.weight || 5
   const speedPenalty = Math.max(0, weaponWeight - unit.stats.con)
   return unit.stats.spd - speedPenalty
 }
@@ -48,10 +58,10 @@ export function calculateEffectiveSpeed(unit: Unit, weapon: Weapon): number {
  * Uses proper Fire Emblem formulas
  */
 export function calculateCombatStats(unit: Unit, weapon: Weapon, terrainType = "grass"): CombatStats {
-  const terrainData = getTerrainData(terrainType)
+  const terrainData = TERRAIN_DATA[terrainType] || TERRAIN_DATA.grass
   const effectiveSpeed = calculateEffectiveSpeed(unit, weapon)
 
-  // Physical damage calculation (magical weapons would use MAG instead of STR)
+  // Physical vs Magical damage calculation
   const attack = weapon.type === "magic" ? unit.stats.mag + weapon.might : unit.stats.str + weapon.might
 
   // HIT = Weapon Hit + (Skill * 2)
@@ -68,6 +78,7 @@ export function calculateCombatStats(unit: Unit, weapon: Weapon, terrainType = "
 
 /**
  * Calculate damage dealt to defender including terrain bonuses
+ * Damage is always minimum 0 (cannot heal by attacking)
  */
 export function calculateDamage(
   attackerStats: CombatStats,
@@ -75,7 +86,7 @@ export function calculateDamage(
   weapon: Weapon,
   defenderTerrainType = "grass",
 ): number {
-  const terrainData = getTerrainData(defenderTerrainType)
+  const terrainData = TERRAIN_DATA[defenderTerrainType] || TERRAIN_DATA.grass
 
   // Physical vs Magical damage
   const defenderDefense =
@@ -135,6 +146,7 @@ export function calculateCombatPreview(
 
 /**
  * Execute a single attack and return the result
+ * CRIT = Weapon Crit + (Skill / 2) - Defender LUCK
  */
 export function executeAttack(
   attacker: Unit,
@@ -165,7 +177,7 @@ export function executeAttack(
 
 /**
  * Execute complete combat sequence and return final result
- * Properly handles unit death at each step
+ * Properly handles unit death at each step - BOTH attacker and defender can die
  */
 export function executeCombat(
   attacker: Unit,
@@ -291,6 +303,7 @@ export function executeCombat(
 
 /**
  * Apply combat result to units and return defeat status for BOTH units
+ * IMPORTANT: Both attacker and defender can be defeated
  */
 export function applyCombatResult(attacker: Unit, defender: Unit, result: CombatResult): CombatOutcome {
   // Apply damage to both units

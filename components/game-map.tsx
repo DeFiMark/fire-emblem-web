@@ -703,7 +703,7 @@ export default function GameMap() {
     setShowActionMenu(true)
   }
 
-  // Update handleCombatComplete to check for auto-phase end and handle both unit deaths
+  // Update handleCombatComplete to check for auto-phase end and handle BOTH unit deaths
   const handleCombatComplete = (result: any) => {
     setShowCombatAnimation(false)
 
