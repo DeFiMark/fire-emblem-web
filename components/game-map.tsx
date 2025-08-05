@@ -7,6 +7,7 @@ import ActionMenu from "@/components/action-menu"
 import MainMenu from "@/components/main-menu"
 import PhaseTransition from "@/components/phase-transition"
 import ObjectiveDisplay from "@/components/objective-display"
+import DialogSystem from "@/components/dialog-system"
 import {
   calculateMovementRange,
   calculateAttackRangeFromMovement,
@@ -24,8 +25,11 @@ import { applyCombatResult, levelUpUnit } from "@/lib/combat-utils"
 import ExpPopup from "@/components/exp-popup"
 import { UnitManager } from "@/lib/unit-manager"
 import type { Unit } from "@/lib/types"
+import type { DialogScene } from "@/lib/dialog-types"
 import { EnemyAI } from "@/lib/enemy-ai"
 import EnemyTurnDisplay from "@/components/enemy-turn-display"
+import { dialogManager } from "@/lib/dialog-manager"
+import { SAMPLE_CUTSCENE, SAMPLE_MID_MAP_DIALOG, BATTLE_QUOTES } from "@/lib/sample-dialogs"
 
 interface Tile {
   id: string
@@ -80,6 +84,10 @@ export default function GameMap() {
   const [isEnemyTurnActive, setIsEnemyTurnActive] = useState(false)
   const [currentEnemyUnit, setCurrentEnemyUnit] = useState<Unit | null>(null)
   const [enemyActionText, setEnemyActionText] = useState("")
+
+  // Dialog system state
+  const [currentDialog, setCurrentDialog] = useState<DialogScene | null>(null)
+  const [showDialog, setShowDialog] = useState(false)
 
   // Initialize unit manager
   const unitManager = useRef(new UnitManager())
@@ -334,7 +342,7 @@ export default function GameMap() {
     return map
   })
 
-  // Initialize units in the unit manager
+  // Initialize units and dialog system
   useEffect(() => {
     // Clear any existing units
     unitManager.current.clear()
@@ -349,6 +357,18 @@ export default function GameMap() {
     const ai = new EnemyAI(unitManager.current, gameMap)
     setEnemyAI(ai)
 
+    // Register sample dialogs
+    dialogManager.registerScene(SAMPLE_CUTSCENE)
+    dialogManager.registerScene(SAMPLE_MID_MAP_DIALOG)
+    Object.values(BATTLE_QUOTES).forEach((scene) => {
+      dialogManager.registerScene(scene)
+    })
+
+    // Show intro cutscene after a brief delay
+    setTimeout(() => {
+      startDialog("chapter-1-intro")
+    }, 1000)
+
     // Validate integrity
     const validation = unitManager.current.validateIntegrity()
     if (!validation.valid) {
@@ -359,13 +379,47 @@ export default function GameMap() {
     setSelectedTile((prev) => ({ ...prev }))
   }, [units])
 
+  // Dialog system functions
+  const startDialog = (sceneId: string, onComplete?: () => void) => {
+    const scene = dialogManager.startScene(sceneId, onComplete)
+    if (scene) {
+      setCurrentDialog(scene)
+      setShowDialog(true)
+    }
+  }
+
+  const handleDialogComplete = () => {
+    setShowDialog(false)
+    setCurrentDialog(null)
+    dialogManager.completeScene()
+  }
+
+  const handleDialogSkip = () => {
+    setShowDialog(false)
+    setCurrentDialog(null)
+    dialogManager.completeScene()
+  }
+
+  // Check for battle quotes before combat
+  const checkForBattleQuote = (attacker: Unit, defender: Unit): boolean => {
+    const quoteKey = `${attacker.id}-vs-${defender.id}`
+    if (BATTLE_QUOTES[quoteKey]) {
+      startDialog(quoteKey, () => {
+        // After battle quote, proceed with combat
+        setShowCombatAnimation(true)
+      })
+      return true
+    }
+    return false
+  }
+
   // Handle keyboard input
   useEffect(() => {
     const handleKeyPress = (event: KeyboardEvent) => {
       const { key } = event
 
-      // Disable all input during enemy phase
-      if (currentPhase === "Enemy") return
+      // Disable all input during enemy phase or dialog
+      if (currentPhase === "Enemy" || showDialog) return
 
       // Disable all input during combat animations and other critical states
       if (
@@ -402,6 +456,11 @@ export default function GameMap() {
         case "s":
           handleSPress()
           break
+        case "t": // Test dialog key
+          if (gameState === "normal") {
+            startDialog("tutorial-hint")
+          }
+          break
       }
     }
 
@@ -425,6 +484,7 @@ export default function GameMap() {
     showWeaponSelection,
     showTargetSelection,
     isEnemyTurnActive,
+    showDialog,
   ])
 
   // Add function to check if all player units have moved
@@ -1012,7 +1072,15 @@ export default function GameMap() {
 
   const handleCombatPreviewConfirm = () => {
     setShowCombatPreview(false)
-    setShowCombatAnimation(true)
+
+    // Check for battle quote before starting combat
+    if (activeUnit && combatTarget) {
+      const hasBattleQuote = checkForBattleQuote(activeUnit, combatTarget)
+      if (!hasBattleQuote) {
+        // No battle quote, proceed directly to combat
+        setShowCombatAnimation(true)
+      }
+    }
   }
 
   const handleCombatPreviewCancel = () => {
@@ -1072,6 +1140,7 @@ export default function GameMap() {
           {activeUnit && <span>Active: {activeUnit.name}</span>}
           <span>Moved Units: {movedUnits.size}</span>
           <span>Total Units: {unitManager.current.getAllUnits().length}</span>
+          <span className="text-blue-400">Press T for tutorial dialog</span>
         </div>
       </div>
 
@@ -1176,6 +1245,11 @@ export default function GameMap() {
 
       {isEnemyTurnActive && (
         <EnemyTurnDisplay currentUnit={currentEnemyUnit} action={enemyActionText} isVisible={isEnemyTurnActive} />
+      )}
+
+      {/* Dialog System */}
+      {showDialog && currentDialog && (
+        <DialogSystem scene={currentDialog} onComplete={handleDialogComplete} onSkip={handleDialogSkip} />
       )}
     </div>
   )
