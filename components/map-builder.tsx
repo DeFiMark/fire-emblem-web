@@ -160,6 +160,7 @@ const SAMPLE_UNITS = [
 ]
 
 export default function MapBuilder() {
+  const [mapDimensions, setMapDimensions] = useState({ width: 15, height: 10 })
   const [mapData, setMapData] = useState<MapData>({
     name: "New Chapter",
     width: 15,
@@ -176,28 +177,38 @@ export default function MapBuilder() {
   const [showGrid, setShowGrid] = useState(true)
   const [showUnits, setShowUnits] = useState(true)
 
-  // Initialize empty map
+  // Replace the useEffect that initializes the map with this:
   useEffect(() => {
-    const initializeMap = () => {
-      const tiles: MapTile[][] = Array(mapData.height)
+    const resizeMap = () => {
+      const newTiles: MapTile[][] = Array(mapDimensions.height)
         .fill(null)
         .map((_, y) =>
-          Array(mapData.width)
+          Array(mapDimensions.width)
             .fill(null)
-            .map((_, x) => ({
-              id: `${x}-${y}`,
-              type: "grass",
-              image: "/tiles/grass.png",
-            })),
+            .map((_, x) => {
+              // Preserve existing tile if it exists
+              if (mapData.tiles[y] && mapData.tiles[y][x]) {
+                return mapData.tiles[y][x]
+              }
+              // Create new grass tile
+              return {
+                id: `${x}-${y}`,
+                type: "grass",
+                image: "/tiles/grass.png",
+              }
+            }),
         )
 
-      setMapData((prev) => ({ ...prev, tiles }))
+      setMapData((prev) => ({
+        ...prev,
+        width: mapDimensions.width,
+        height: mapDimensions.height,
+        tiles: newTiles,
+      }))
     }
 
-    if (mapData.tiles.length === 0) {
-      initializeMap()
-    }
-  }, [mapData.width, mapData.height])
+    resizeMap()
+  }, [mapDimensions.width, mapDimensions.height])
 
   // Handle keyboard input
   useEffect(() => {
@@ -209,13 +220,13 @@ export default function MapBuilder() {
           setSelectedTile((prev) => ({ x: prev.x, y: Math.max(0, prev.y - 1) }))
           break
         case "arrowdown":
-          setSelectedTile((prev) => ({ x: prev.x, y: Math.min(mapData.height - 1, prev.y + 1) }))
+          setSelectedTile((prev) => ({ x: prev.x, y: Math.min(mapDimensions.height - 1, prev.y + 1) }))
           break
         case "arrowleft":
           setSelectedTile((prev) => ({ x: Math.max(0, prev.x - 1), y: prev.y }))
           break
         case "arrowright":
-          setSelectedTile((prev) => ({ x: Math.min(mapData.width - 1, prev.x + 1), y: prev.y }))
+          setSelectedTile((prev) => ({ x: Math.min(mapDimensions.width - 1, prev.x + 1), y: prev.y }))
           break
         case "a":
           handlePlaceTile()
@@ -251,12 +262,32 @@ export default function MapBuilder() {
         case "u":
           setShowUnits(!showUnits)
           break
+        case "+":
+        case "=":
+          if (event.shiftKey) {
+            // Increase height
+            setMapDimensions((prev) => ({ ...prev, height: Math.min(20, prev.height + 1) }))
+          } else {
+            // Increase width
+            setMapDimensions((prev) => ({ ...prev, width: Math.min(25, prev.width + 1) }))
+          }
+          break
+        case "-":
+        case "_":
+          if (event.shiftKey) {
+            // Decrease height
+            setMapDimensions((prev) => ({ ...prev, height: Math.max(10, prev.height - 1) }))
+          } else {
+            // Decrease width
+            setMapDimensions((prev) => ({ ...prev, width: Math.max(10, prev.width - 1) }))
+          }
+          break
       }
     }
 
     window.addEventListener("keydown", handleKeyPress)
     return () => window.removeEventListener("keydown", handleKeyPress)
-  }, [selectedTile, mapData, currentTool, selectedTerrain, selectedUnit, showGrid, showUnits])
+  }, [selectedTile, mapData, currentTool, selectedTerrain, selectedUnit, showGrid, showUnits, mapDimensions])
 
   const handlePlaceTile = () => {
     if (!mapData.tiles[selectedTile.y]) return
@@ -401,13 +432,23 @@ export default function MapBuilder() {
     )
   }
 
+  const handleDimensionChange = (newWidth: number, newHeight: number) => {
+    const currentTileCount = mapData.tiles.flat().filter((tile) => tile.unit).length
+    if (currentTileCount > 0 && (newWidth < mapDimensions.width || newHeight < mapDimensions.height)) {
+      if (!confirm("Resizing may remove units outside the new boundaries. Continue?")) {
+        return
+      }
+    }
+    setMapDimensions({ width: newWidth, height: newHeight })
+  }
+
   return (
     <div className="min-h-screen bg-slate-900 text-white p-4">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="mb-4">
           <h1 className="text-3xl font-bold text-yellow-400 mb-2">Fire Emblem Map Builder</h1>
-          <div className="flex items-center space-x-4">
+          <div className="flex items-center space-x-4 flex-wrap gap-2">
             <input
               type="text"
               value={mapData.name}
@@ -415,8 +456,41 @@ export default function MapBuilder() {
               className="bg-slate-800 border border-gray-600 rounded px-3 py-1 text-white"
               placeholder="Chapter Name"
             />
+
+            {/* Map Dimensions Controls */}
+            <div className="flex items-center space-x-2 bg-slate-800 border border-gray-600 rounded px-3 py-1">
+              <span className="text-gray-400 text-sm">Size:</span>
+              <input
+                type="number"
+                min="10"
+                max="25"
+                value={mapDimensions.width}
+                onChange={(e) =>
+                  setMapDimensions((prev) => ({
+                    ...prev,
+                    width: Math.max(10, Math.min(25, Number.parseInt(e.target.value) || 10)),
+                  }))
+                }
+                className="bg-slate-700 border border-gray-500 rounded px-2 py-1 text-white w-16 text-center text-sm"
+              />
+              <span className="text-gray-400">×</span>
+              <input
+                type="number"
+                min="10"
+                max="20"
+                value={mapDimensions.height}
+                onChange={(e) =>
+                  setMapDimensions((prev) => ({
+                    ...prev,
+                    height: Math.max(10, Math.min(20, Number.parseInt(e.target.value) || 10)),
+                  }))
+                }
+                className="bg-slate-700 border border-gray-500 rounded px-2 py-1 text-white w-16 text-center text-sm"
+              />
+            </div>
+
             <Badge variant="outline" className="text-blue-400 border-blue-400">
-              {mapData.width} x {mapData.height}
+              {mapDimensions.width} × {mapDimensions.height} = {mapDimensions.width * mapDimensions.height} tiles
             </Badge>
           </div>
         </div>
@@ -428,7 +502,7 @@ export default function MapBuilder() {
               <CardContent className="p-4">
                 <div
                   className="grid gap-0 w-fit mx-auto"
-                  style={{ gridTemplateColumns: `repeat(${mapData.width}, 1fr)` }}
+                  style={{ gridTemplateColumns: `repeat(${mapDimensions.width}, 1fr)` }}
                 >
                   {mapData.tiles.map((row, y) => row.map((tile, x) => renderTile(tile, x, y)))}
                 </div>
@@ -603,6 +677,8 @@ export default function MapBuilder() {
                 <div>Q/W/E: Switch tools</div>
                 <div>G: Toggle grid</div>
                 <div>U: Toggle units</div>
+                <div>+/-: Resize width</div>
+                <div>Shift +/-: Resize height</div>
               </CardContent>
             </Card>
           </div>
