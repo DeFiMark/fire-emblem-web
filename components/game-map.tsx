@@ -20,7 +20,7 @@ import CombatAnimation from "@/components/combat-animation"
 import TradeInterface from "@/components/trade-interface"
 import AllySelection from "@/components/ally-selection"
 import CombatPreview from "@/components/combat-preview"
-import { applyCombatResult } from "@/lib/combat-utils"
+import { applyCombatResult, levelUpUnit } from "@/lib/combat-utils"
 
 interface Unit {
   id: string
@@ -99,6 +99,7 @@ export default function GameMap() {
   const [selectedUnit, setSelectedUnit] = useState<Unit | null>(null)
   const [activeUnit, setActiveUnit] = useState<Unit | null>(null)
   const [activeUnitPosition, setActiveUnitPosition] = useState<{ x: number; y: number } | null>(null)
+  const [originalUnitPosition, setOriginalUnitPosition] = useState<{ x: number; y: number } | null>(null) // Track original position
   const [movementRange, setMovementRange] = useState<Set<string>>(new Set())
   const [attackRange, setAttackRange] = useState<Set<string>>(new Set())
   const [enemyMovementRange, setEnemyMovementRange] = useState<Set<string>>(new Set())
@@ -495,6 +496,7 @@ export default function GameMap() {
         // Select unit for movement
         setActiveUnit(unit)
         setActiveUnitPosition({ x: selectedTile.x, y: selectedTile.y })
+        setOriginalUnitPosition({ x: selectedTile.x, y: selectedTile.y }) // Store original position
         setSelectedUnit(unit)
         setGameState("unit-selected")
 
@@ -581,6 +583,7 @@ export default function GameMap() {
       setGameState("normal")
       setActiveUnit(null)
       setActiveUnitPosition(null)
+      setOriginalUnitPosition(null)
       setSelectedUnit(null)
       setMovementRange(new Set())
       setAttackRange(new Set())
@@ -588,8 +591,8 @@ export default function GameMap() {
       setEnemyAttackRange(new Set())
       setCurrentPath([])
     } else if (gameState === "unit-moved") {
-      // Cancel move - return unit to original position
-      if (activeUnit && activeUnitPosition) {
+      // Cancel move - return unit to original position using originalUnitPosition
+      if (activeUnit && originalUnitPosition) {
         setGameMap((prevMap) => {
           const newMap = prevMap.map((row) => [...row])
           // Remove unit from current position
@@ -598,14 +601,15 @@ export default function GameMap() {
             unit: undefined,
           }
           // Return unit to original position
-          newMap[activeUnitPosition.y][activeUnitPosition.x] = {
-            ...newMap[activeUnitPosition.y][activeUnitPosition.x],
+          newMap[originalUnitPosition.y][originalUnitPosition.x] = {
+            ...newMap[originalUnitPosition.y][originalUnitPosition.x],
             unit: activeUnit,
           }
           return newMap
         })
 
-        setSelectedTile(activeUnitPosition)
+        setSelectedTile(originalUnitPosition)
+        setActiveUnitPosition(originalUnitPosition)
         setGameState("unit-selected")
         setShowActionMenu(false)
       }
@@ -643,6 +647,7 @@ export default function GameMap() {
         setGameState("normal")
         setActiveUnit(null)
         setActiveUnitPosition(null)
+        setOriginalUnitPosition(null)
         setSelectedUnit(null)
         setMovementRange(new Set())
         setAttackRange(new Set())
@@ -693,6 +698,7 @@ export default function GameMap() {
     setGameState("normal")
     setActiveUnit(null)
     setActiveUnitPosition(null)
+    setOriginalUnitPosition(null)
     setSelectedUnit(null)
     setMovementRange(new Set())
     setAttackRange(new Set())
@@ -713,16 +719,29 @@ export default function GameMap() {
     setShowActionMenu(true)
   }
 
-  // Update handleCombatComplete to check for auto-phase end and handle BOTH unit deaths
+  // Update handleCombatComplete to handle EXP and level ups
   const handleCombatComplete = (result: any) => {
     setShowCombatAnimation(false)
 
     // Apply combat result using the utility function - handles BOTH units
     if (activeUnit && combatTarget) {
-      const { attackerDefeated, defenderDefeated } = applyCombatResult(activeUnit, combatTarget, result)
+      const outcome = applyCombatResult(activeUnit, combatTarget, result)
+
+      // Handle level ups
+      if (activeUnit.exp >= 100 && !outcome.attackerDefeated) {
+        const gains = levelUpUnit(activeUnit)
+        console.log(`${activeUnit.name} leveled up!`, gains)
+        // TODO: Show level up animation/dialog
+      }
+
+      if (combatTarget.exp >= 100 && !outcome.defenderDefeated) {
+        const gains = levelUpUnit(combatTarget)
+        console.log(`${combatTarget.name} leveled up!`, gains)
+        // TODO: Show level up animation/dialog
+      }
 
       // Remove defeated units from the map
-      if (defenderDefeated && combatTargetPosition) {
+      if (outcome.defenderDefeated && combatTargetPosition) {
         setGameMap((prevMap) => {
           const newMap = prevMap.map((row) => [...row])
           newMap[combatTargetPosition.y][combatTargetPosition.x] = {
@@ -733,7 +752,7 @@ export default function GameMap() {
         })
       }
 
-      if (attackerDefeated && activeUnitPosition) {
+      if (outcome.attackerDefeated && activeUnitPosition) {
         setGameMap((prevMap) => {
           const newMap = prevMap.map((row) => [...row])
           newMap[activeUnitPosition.y][activeUnitPosition.x] = {
@@ -757,6 +776,7 @@ export default function GameMap() {
     setGameState("normal")
     setActiveUnit(null)
     setActiveUnitPosition(null)
+    setOriginalUnitPosition(null)
     setSelectedUnit(null)
     setSelectedWeapon(null)
     setCombatTarget(null)

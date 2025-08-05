@@ -40,45 +40,71 @@ export interface AttackResult {
 export interface CombatOutcome {
   attackerDefeated: boolean
   defenderDefeated: boolean
+  attackerExpGained: number
+  defenderExpGained: number
 }
 
 /**
  * Calculate effective speed for a unit with their weapon
- * EFFECTIVE SPEED = Speed - Math.max(0, weapon.weight - CON)
+ * AS (Attack Speed) = Speed - max(0, Weapon Weight - Constitution)
  */
 export function calculateEffectiveSpeed(unit: Unit, weapon: Weapon): number {
-  // Use weapon weight if available, otherwise default to 5
   const weaponWeight = weapon.weight || 5
   const speedPenalty = Math.max(0, weaponWeight - unit.stats.con)
   return unit.stats.spd - speedPenalty
 }
 
 /**
- * Calculate combat stats for a unit with their equipped weapon
- * Uses proper Fire Emblem formulas
+ * Calculate combat stats using the exact Fire Emblem formulas provided
  */
 export function calculateCombatStats(unit: Unit, weapon: Weapon, terrainType = "grass"): CombatStats {
   const terrainData = TERRAIN_DATA[terrainType] || TERRAIN_DATA.grass
   const effectiveSpeed = calculateEffectiveSpeed(unit, weapon)
 
-  // Physical vs Magical damage calculation
+  // Attack = Strength + Weapon Might (or Magic + Weapon Might for magic weapons)
   const attack = weapon.type === "magic" ? unit.stats.mag + weapon.might : unit.stats.str + weapon.might
 
-  // HIT = Weapon Hit + (Skill * 2)
-  const hit = Math.min(100, Math.max(0, weapon.hit + unit.stats.skill * 2))
+  // Hit = Weapon Accuracy + (Skill × 2) + Weapon Level Bonus
+  const weaponLevelBonus = getWeaponLevelBonus(unit, weapon.type)
+  const hit = Math.min(100, Math.max(0, weapon.hit + unit.stats.skill * 2 + weaponLevelBonus))
 
-  // AVOID = (EFFECTIVE_SPEED * 2) + Luck + terrain avoid bonus
+  // Avoid = (Attack Speed × 2) + Luck + Terrain Avoid Bonus
   const avoid = effectiveSpeed * 2 + unit.stats.luck + terrainData.avoidBonus
 
-  // CRIT = Weapon Crit + (Skill / 2)
+  // Crit = (Weapon Critical + (Skill ÷ 2) + Class Critical Bonus + Support Bonuses)
   const crit = Math.min(100, Math.max(0, weapon.crit + Math.floor(unit.stats.skill / 2)))
 
   return { attack, hit, crit, avoid, effectiveSpeed }
 }
 
 /**
- * Calculate damage dealt to defender including terrain bonuses
- * Damage is always minimum 0 (cannot heal by attacking)
+ * Get weapon level bonus for hit rate
+ */
+function getWeaponLevelBonus(unit: Unit, weaponType: string): number {
+  const weaponLevel = unit.weaponLevels.find((wl) => wl.type === weaponType)
+  if (!weaponLevel) return 0
+
+  switch (weaponLevel.rank) {
+    case "S":
+      return 5
+    case "A":
+      return 3
+    case "B":
+      return 2
+    case "C":
+      return 1
+    case "D":
+      return 0
+    case "E":
+      return -5
+    default:
+      return 0
+  }
+}
+
+/**
+ * Calculate damage using exact Fire Emblem formula
+ * Damage = Attack - Defense (minimum 0)
  */
 export function calculateDamage(
   attackerStats: CombatStats,
@@ -94,12 +120,12 @@ export function calculateDamage(
       ? defender.stats.res + terrainData.defenseBonus
       : defender.stats.def + terrainData.defenseBonus
 
-  // Damage is always minimum 0 (cannot heal by attacking)
+  // Damage is always minimum 0
   return Math.max(0, attackerStats.attack - defenderDefense)
 }
 
 /**
- * Calculate complete combat preview including hit rates, damage, and doubling
+ * Calculate complete combat preview
  */
 export function calculateCombatPreview(
   attacker: Unit,
@@ -114,21 +140,20 @@ export function calculateCombatPreview(
     ? calculateCombatStats(defender, defenderWeapon, defenderTerrainType)
     : { attack: 0, hit: 0, crit: 0, avoid: 0, effectiveSpeed: 0 }
 
-  // Calculate actual hit rates: HIT - Defender AVOID
+  // Actual Hit Rate = Hit - Enemy's Avoid
   const attackerHitRate = Math.max(0, Math.min(100, attackerStats.hit - defenderStats.avoid))
   const defenderHitRate = Math.max(0, Math.min(100, defenderStats.hit - attackerStats.avoid))
 
-  // Calculate damage including terrain
+  // Calculate damage
   const attackerDamage = calculateDamage(attackerStats, defender, attackerWeapon, defenderTerrainType)
   const defenderDamage = defenderWeapon
     ? calculateDamage(defenderStats, attacker, defenderWeapon, attackerTerrainType)
     : 0
 
-  // Check for doubling: EFFECTIVE_SPEED difference >= 4
+  // Doubling: Attack Speed difference of 4 or more
   const attackerCanDouble = attackerStats.effectiveSpeed >= defenderStats.effectiveSpeed + 4
   const defenderCanDouble = defenderStats.effectiveSpeed >= attackerStats.effectiveSpeed + 4
 
-  // Check if defender can counter (has weapon and is in range)
   const defenderCanCounter = !!defenderWeapon
 
   return {
@@ -145,8 +170,7 @@ export function calculateCombatPreview(
 }
 
 /**
- * Execute a single attack and return the result
- * CRIT = Weapon Crit + (Skill / 2) - Defender LUCK
+ * Execute a single attack
  */
 export function executeAttack(
   attacker: Unit,
@@ -164,7 +188,7 @@ export function executeAttack(
     return { hit: false, crit: false, damage: 0 }
   }
 
-  // CRIT calculation: Weapon Crit + (Skill / 2) - Defender LUCK
+  // Critical Hit Rate = Crit - Enemy's Luck
   const finalCritRate = Math.max(0, critRate - defenderLuck)
   const critRoll = Math.random() * 100
   const crit = critRoll <= finalCritRate
@@ -176,8 +200,56 @@ export function executeAttack(
 }
 
 /**
- * Execute complete combat sequence and return final result
- * Properly handles unit death at each step - BOTH attacker and defender can die
+ * Calculate experience gained from combat
+ */
+export function calculateExpGain(attacker: Unit, defender: Unit, defeated: boolean): number {
+  const levelDifference = defender.level - attacker.level
+  let baseExp = 10 + levelDifference
+
+  // Bonus for defeating enemy
+  if (defeated) {
+    baseExp += 20
+  }
+
+  // Minimum 1 EXP, maximum 100 EXP
+  return Math.max(1, Math.min(100, baseExp))
+}
+
+/**
+ * Level up a unit and return stat gains
+ */
+export function levelUpUnit(unit: Unit): Record<string, number> {
+  const gains: Record<string, number> = {}
+
+  // Check each stat for growth
+  const stats = ["hp", "str", "mag", "skill", "spd", "luck", "def", "res"] as const
+
+  for (const stat of stats) {
+    const growthRate = unit.growthRates[stat]
+    const roll = Math.random() * 100
+
+    if (roll <= growthRate) {
+      gains[stat] = 1
+      if (stat === "hp") {
+        unit.stats.hp += 1
+        unit.stats.maxHp += 1
+      } else {
+        unit.stats[stat] += 1
+      }
+    } else {
+      gains[stat] = 0
+    }
+  }
+
+  // Level up
+  unit.level += 1
+  unit.exp = 0
+
+  return gains
+}
+
+/**
+ * Execute complete combat sequence
  */
 export function executeCombat(
   attacker: Unit,
@@ -203,7 +275,7 @@ export function executeCombat(
   let attackerCrit = false
   let defenderCrit = false
 
-  // Track HP during combat to check for death
+  // Track HP during combat
   let currentAttackerHP = attacker.stats.hp
   let currentDefenderHP = defender.stats.hp
 
@@ -302,17 +374,39 @@ export function executeCombat(
 }
 
 /**
- * Apply combat result to units and return defeat status for BOTH units
- * IMPORTANT: Both attacker and defender can be defeated
+ * Apply combat result to units and return defeat status with EXP
  */
 export function applyCombatResult(attacker: Unit, defender: Unit, result: CombatResult): CombatOutcome {
   // Apply damage to both units
   attacker.stats.hp = Math.max(0, attacker.stats.hp - result.defenderDamage)
   defender.stats.hp = Math.max(0, defender.stats.hp - result.attackerDamage)
 
+  const attackerDefeated = attacker.stats.hp <= 0
+  const defenderDefeated = defender.stats.hp <= 0
+
+  // Calculate EXP gains
+  let attackerExpGained = 0
+  let defenderExpGained = 0
+
+  // Attacker gains EXP if they participated in combat
+  if (result.attackerHit || result.defenderHit) {
+    attackerExpGained = calculateExpGain(attacker, defender, defenderDefeated)
+    if (!attackerDefeated) {
+      attacker.exp += attackerExpGained
+    }
+  }
+
+  // Defender gains EXP if they hit back (and are still alive)
+  if (result.defenderHit && !defenderDefeated) {
+    defenderExpGained = calculateExpGain(defender, attacker, attackerDefeated)
+    defender.exp += defenderExpGained
+  }
+
   return {
-    attackerDefeated: attacker.stats.hp <= 0,
-    defenderDefeated: defender.stats.hp <= 0,
+    attackerDefeated,
+    defenderDefeated,
+    attackerExpGained,
+    defenderExpGained,
   }
 }
 
