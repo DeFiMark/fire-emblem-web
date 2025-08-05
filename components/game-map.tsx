@@ -20,6 +20,7 @@ import TargetSelection from "@/components/target-selection"
 import CombatAnimation from "@/components/combat-animation"
 import TradeInterface from "@/components/trade-interface"
 import AllySelection from "@/components/ally-selection"
+import CombatPreview from "@/components/combat-preview"
 
 interface Unit {
   id: string
@@ -115,6 +116,7 @@ export default function GameMap() {
   const [selectedWeapon, setSelectedWeapon] = useState<any>(null)
   const [combatTarget, setCombatTarget] = useState<any>(null)
   const [combatTargetPosition, setCombatTargetPosition] = useState<{ x: number; y: number } | null>(null)
+  const [showCombatPreview, setShowCombatPreview] = useState(false)
 
   const [showTradeInterface, setShowTradeInterface] = useState(false)
   const [showAllySelection, setShowAllySelection] = useState(false)
@@ -370,9 +372,10 @@ export default function GameMap() {
       }
     }
 
+    // Place units closer together for testing
     placeUnit(units.find((u) => u.id === "eliwood")!, 1, 1)
     placeUnit(units.find((u) => u.id === "dorcas")!, 2, 2)
-    placeUnit(units.find((u) => u.id === "enemy-archer")!, 7, 7)
+    placeUnit(units.find((u) => u.id === "enemy-archer")!, 4, 3) // Much closer!
     placeUnit(units.find((u) => u.id === "black-knight")!, 8, 8)
 
     return map
@@ -386,7 +389,15 @@ export default function GameMap() {
       // Disable all input during enemy phase
       if (currentPhase === "Enemy") return
 
-      if (showMainMenu || showActionMenu || showPhaseTransition || showTradeInterface || showAllySelection) return
+      if (
+        showMainMenu ||
+        showActionMenu ||
+        showPhaseTransition ||
+        showTradeInterface ||
+        showAllySelection ||
+        showCombatPreview
+      )
+        return
 
       switch (key.toLowerCase()) {
         case "arrowup":
@@ -424,6 +435,7 @@ export default function GameMap() {
     currentPhase,
     showTradeInterface,
     showAllySelection,
+    showCombatPreview,
   ])
 
   // Add function to check if all player units have moved
@@ -865,16 +877,26 @@ export default function GameMap() {
     setShowActionMenu(true)
   }
 
-  const handleTargetSelect = (target: any) => {
+  const handleTargetSelect = (target: any, position: { x: number; y: number }) => {
     setCombatTarget(target.unit)
-    setCombatTargetPosition(target.position)
+    setCombatTargetPosition(position)
     setShowTargetSelection(false)
-    setShowCombatAnimation(true)
+    setShowCombatPreview(true)
   }
 
   const handleTargetSelectionCancel = () => {
     setShowTargetSelection(false)
     setShowWeaponSelection(true)
+  }
+
+  const handleCombatPreviewConfirm = () => {
+    setShowCombatPreview(false)
+    setShowCombatAnimation(true)
+  }
+
+  const handleCombatPreviewCancel = () => {
+    setShowCombatPreview(false)
+    setShowTargetSelection(true)
   }
 
   return (
@@ -993,6 +1015,15 @@ export default function GameMap() {
           unit2={tradePartner}
           onTrade={handleTradeComplete}
           onCancel={handleTradeCancel}
+        />
+      )}
+
+      {showCombatPreview && activeUnit && combatTarget && selectedWeapon && (
+        <CombatPreview
+          attacker={activeUnit}
+          defender={combatTarget}
+          onConfirm={handleCombatPreviewConfirm}
+          onCancel={handleCombatPreviewCancel}
         />
       )}
     </div>
