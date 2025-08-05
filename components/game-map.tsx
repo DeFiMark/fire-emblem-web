@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import UnitMenu from "@/components/unit-menu"
 import TileInfo from "@/components/tile-info"
 import ActionMenu from "@/components/action-menu"
@@ -22,73 +22,14 @@ import AllySelection from "@/components/ally-selection"
 import CombatPreview from "@/components/combat-preview"
 import { applyCombatResult, levelUpUnit } from "@/lib/combat-utils"
 import ExpPopup from "@/components/exp-popup"
-
-interface Unit {
-  id: string
-  name: string
-  class: string
-  image: string
-  team: "player" | "enemy"
-  level: number
-  exp: number
-  stats: {
-    hp: number
-    maxHp: number
-    str: number
-    mag: number
-    skill: number
-    spd: number
-    luck: number
-    def: number
-    res: number
-    con: number
-    aid: number
-    move: number
-  }
-  growthRates: {
-    hp: number
-    str: number
-    mag: number
-    skill: number
-    spd: number
-    luck: number
-    def: number
-    res: number
-  }
-  inventory: Array<{
-    id: string
-    name: string
-    type: string
-    might: number
-    hit: number
-    crit: number
-    range: string
-    uses: number
-    maxUses: number
-    weight?: number
-    equipped?: boolean
-  }>
-  weaponLevels: Array<{
-    type: string
-    rank: string
-    exp: number
-  }>
-  supports: Array<{
-    characterId: string
-    characterName: string
-    level: string
-  }>
-  condition: string
-  leadership: number
-  isFlier?: boolean
-}
+import { UnitManager } from "@/lib/unit-manager"
+import type { Unit } from "@/lib/types"
 
 interface Tile {
   id: string
   type: string
   image: string
   movementCost: number
-  unit?: Unit
   impassable?: boolean
 }
 
@@ -100,7 +41,7 @@ export default function GameMap() {
   const [selectedUnit, setSelectedUnit] = useState<Unit | null>(null)
   const [activeUnit, setActiveUnit] = useState<Unit | null>(null)
   const [activeUnitPosition, setActiveUnitPosition] = useState<{ x: number; y: number } | null>(null)
-  const [originalUnitPosition, setOriginalUnitPosition] = useState<{ x: number; y: number } | null>(null) // Track original position
+  const [originalUnitPosition, setOriginalUnitPosition] = useState<{ x: number; y: number } | null>(null)
   const [movementRange, setMovementRange] = useState<Set<string>>(new Set())
   const [attackRange, setAttackRange] = useState<Set<string>>(new Set())
   const [enemyMovementRange, setEnemyMovementRange] = useState<Set<string>>(new Set())
@@ -132,6 +73,9 @@ export default function GameMap() {
     leveledUp: boolean
     statGains?: Record<string, number>
   } | null>(null)
+
+  // Initialize unit manager
+  const unitManager = useRef(new UnitManager())
 
   // Sample units data with weight added to weapons
   const [units] = useState<Unit[]>([
@@ -345,8 +289,8 @@ export default function GameMap() {
     },
   ])
 
-  // Create a simple testing map - mostly grass with some variety but no water barriers
-  const [gameMap, setGameMap] = useState<Tile[][]>(() => {
+  // Create a simple testing map - just terrain, no units
+  const [gameMap] = useState<Tile[][]>(() => {
     const map: Tile[][] = Array(10)
       .fill(null)
       .map((_, y) =>
@@ -380,17 +324,26 @@ export default function GameMap() {
           }),
       )
 
-    // Place units in strategic positions for easy testing
-    // Player units on the left
-    map[1][1].unit = units.find((u) => u.id === "eliwood")!
-    map[2][1].unit = units.find((u) => u.id === "dorcas")!
-
-    // Enemy units close by for testing
-    map[1][4].unit = units.find((u) => u.id === "enemy-archer")! // Very close for testing
-    map[8][8].unit = units.find((u) => u.id === "black-knight")! // Far away
-
     return map
   })
+
+  // Initialize units in the unit manager
+  useEffect(() => {
+    // Clear any existing units
+    unitManager.current.clear()
+
+    // Add units to the manager
+    unitManager.current.addUnit(units.find((u) => u.id === "eliwood")!, { x: 1, y: 1 })
+    unitManager.current.addUnit(units.find((u) => u.id === "dorcas")!, { x: 1, y: 2 })
+    unitManager.current.addUnit(units.find((u) => u.id === "enemy-archer")!, { x: 4, y: 1 })
+    unitManager.current.addUnit(units.find((u) => u.id === "black-knight")!, { x: 8, y: 8 })
+
+    // Validate integrity
+    const validation = unitManager.current.validateIntegrity()
+    if (!validation.valid) {
+      console.error("Unit manager integrity check failed:", validation.errors)
+    }
+  }, [units])
 
   // Handle keyboard input
   useEffect(() => {
@@ -406,7 +359,8 @@ export default function GameMap() {
         showPhaseTransition ||
         showTradeInterface ||
         showAllySelection ||
-        showCombatPreview
+        showCombatPreview ||
+        showExpPopup
       )
         return
 
@@ -447,52 +401,23 @@ export default function GameMap() {
     showTradeInterface,
     showAllySelection,
     showCombatPreview,
+    showExpPopup,
   ])
 
   // Add function to check if all player units have moved
   const checkAllPlayerUnitsMoved = () => {
-    // Get all living player units from the current map state
-    const livingPlayerUnits: Unit[] = []
-
-    for (let y = 0; y < gameMap.length; y++) {
-      for (let x = 0; x < gameMap[y].length; x++) {
-        const unit = gameMap[y][x].unit
-        if (unit && unit.team === "player") {
-          livingPlayerUnits.push(unit)
-        }
-      }
-    }
-
-    // Check if all living player units have moved
-    return livingPlayerUnits.length > 0 && livingPlayerUnits.every((unit) => movedUnits.has(unit.id))
+    const playerUnits = unitManager.current.getUnitsByTeam("player")
+    return playerUnits.length > 0 && playerUnits.every(({ unit }) => movedUnits.has(unit.id))
   }
 
   // Add function to find adjacent allies
   const findAdjacentAllies = (position: { x: number; y: number }) => {
-    const adjacentPositions = [
-      { x: position.x - 1, y: position.y },
-      { x: position.x + 1, y: position.y },
-      { x: position.x, y: position.y - 1 },
-      { x: position.x, y: position.y + 1 },
-    ]
-
-    const allies: Array<{ unit: Unit; position: { x: number; y: number } }> = []
-
-    for (const pos of adjacentPositions) {
-      if (pos.x >= 0 && pos.x < gameMap[0].length && pos.y >= 0 && pos.y < gameMap.length) {
-        const tile = gameMap[pos.y][pos.x]
-        if (tile.unit && tile.unit.team === "player" && tile.unit.id !== activeUnit?.id) {
-          allies.push({ unit: tile.unit, position: pos })
-        }
-      }
-    }
-
-    return allies
+    if (!activeUnit) return []
+    return unitManager.current.getAdjacentUnits(position, "player").filter(({ unit }) => unit.id !== activeUnit.id)
   }
 
   const handleAPress = () => {
-    const currentTile = gameMap[selectedTile.y]?.[selectedTile.x]
-    const unit = currentTile?.unit
+    const unit = unitManager.current.getUnitAtPosition(selectedTile)
 
     if (gameState === "normal") {
       if (unit && unit.team === "player") {
@@ -505,7 +430,7 @@ export default function GameMap() {
         // Select unit for movement
         setActiveUnit(unit)
         setActiveUnitPosition({ x: selectedTile.x, y: selectedTile.y })
-        setOriginalUnitPosition({ x: selectedTile.x, y: selectedTile.y }) // Store original position
+        setOriginalUnitPosition({ x: selectedTile.x, y: selectedTile.y })
         setSelectedUnit(unit)
         setGameState("unit-selected")
 
@@ -551,37 +476,26 @@ export default function GameMap() {
     } else if (gameState === "unit-selected") {
       const tileKey = `${selectedTile.x},${selectedTile.y}`
       if (movementRange.has(tileKey) && activeUnit && activeUnitPosition) {
-        // Move unit to selected tile
-        const path = findPath(
-          gameMap,
-          activeUnitPosition.x,
-          activeUnitPosition.y,
-          selectedTile.x,
-          selectedTile.y,
-          activeUnit.stats.move,
-          activeUnit.isFlier || false,
-        )
+        // Check if destination is not occupied
+        if (!unitManager.current.isPositionOccupied(selectedTile)) {
+          // Move unit to selected tile
+          const path = findPath(
+            gameMap,
+            activeUnitPosition.x,
+            activeUnitPosition.y,
+            selectedTile.x,
+            selectedTile.y,
+            activeUnit.stats.move,
+            activeUnit.isFlier || false,
+          )
 
-        if (path.length > 0) {
-          // Create new map with unit moved
-          setGameMap((prevMap) => {
-            const newMap = prevMap.map((row) => [...row])
-            // Remove unit from old position
-            newMap[activeUnitPosition.y][activeUnitPosition.x] = {
-              ...newMap[activeUnitPosition.y][activeUnitPosition.x],
-              unit: undefined,
-            }
-            // Place unit at new position
-            newMap[selectedTile.y][selectedTile.x] = {
-              ...newMap[selectedTile.y][selectedTile.x],
-              unit: activeUnit,
-            }
-            return newMap
-          })
-
-          setActiveUnitPosition({ x: selectedTile.x, y: selectedTile.y })
-          setGameState("unit-moved")
-          setShowActionMenu(true)
+          if (path.length > 0) {
+            // Move unit in the unit manager
+            unitManager.current.moveUnit(activeUnit.id, selectedTile)
+            setActiveUnitPosition({ x: selectedTile.x, y: selectedTile.y })
+            setGameState("unit-moved")
+            setShowActionMenu(true)
+          }
         }
       }
     }
@@ -600,23 +514,9 @@ export default function GameMap() {
       setEnemyAttackRange(new Set())
       setCurrentPath([])
     } else if (gameState === "unit-moved") {
-      // Cancel move - return unit to original position using originalUnitPosition
+      // Cancel move - return unit to original position
       if (activeUnit && originalUnitPosition) {
-        setGameMap((prevMap) => {
-          const newMap = prevMap.map((row) => [...row])
-          // Remove unit from current position
-          newMap[selectedTile.y][selectedTile.x] = {
-            ...newMap[selectedTile.y][selectedTile.x],
-            unit: undefined,
-          }
-          // Return unit to original position
-          newMap[originalUnitPosition.y][originalUnitPosition.x] = {
-            ...newMap[originalUnitPosition.y][originalUnitPosition.x],
-            unit: activeUnit,
-          }
-          return newMap
-        })
-
+        unitManager.current.moveUnit(activeUnit.id, originalUnitPosition)
         setSelectedTile(originalUnitPosition)
         setActiveUnitPosition(originalUnitPosition)
         setGameState("unit-selected")
@@ -691,9 +591,9 @@ export default function GameMap() {
   // Add trade handlers
   const handleTradeComplete = (unit1Items: any[], unit2Items: any[]) => {
     if (activeUnit && tradePartner) {
-      // Update inventories
-      activeUnit.inventory = unit1Items
-      tradePartner.inventory = unit2Items
+      // Update inventories in the unit manager
+      unitManager.current.updateUnit(activeUnit.id, { inventory: unit1Items })
+      unitManager.current.updateUnit(tradePartner.id, { inventory: unit2Items })
 
       // Mark unit as moved
       setMovedUnits((prev) => {
@@ -768,27 +668,13 @@ export default function GameMap() {
 
   // Add new function to handle combat finalization
   const finalizeCombat = (outcome: any) => {
-    // Remove defeated units from the map
-    if (outcome.defenderDefeated && combatTargetPosition) {
-      setGameMap((prevMap) => {
-        const newMap = prevMap.map((row) => [...row])
-        newMap[combatTargetPosition.y][combatTargetPosition.x] = {
-          ...newMap[combatTargetPosition.y][combatTargetPosition.x],
-          unit: undefined,
-        }
-        return newMap
-      })
+    // Remove defeated units from the unit manager
+    if (outcome.defenderDefeated && combatTarget) {
+      unitManager.current.removeUnit(combatTarget.id)
     }
 
-    if (outcome.attackerDefeated && activeUnitPosition) {
-      setGameMap((prevMap) => {
-        const newMap = prevMap.map((row) => [...row])
-        newMap[activeUnitPosition.y][activeUnitPosition.x] = {
-          ...newMap[activeUnitPosition.y][activeUnitPosition.x],
-          unit: undefined,
-        }
-        return newMap
-      })
+    if (outcome.attackerDefeated && activeUnit) {
+      unitManager.current.removeUnit(activeUnit.id)
     }
 
     // Mark unit as moved (if still alive)
@@ -798,19 +684,8 @@ export default function GameMap() {
 
         // Check for phase transition immediately after updating moved units
         setTimeout(() => {
-          // Get all living player units from the current map state
-          const livingPlayerUnits: Unit[] = []
-          for (let y = 0; y < gameMap.length; y++) {
-            for (let x = 0; x < gameMap[y].length; x++) {
-              const unit = gameMap[y][x].unit
-              if (unit && unit.team === "player") {
-                livingPlayerUnits.push(unit)
-              }
-            }
-          }
-
-          // Check if all living player units have moved
-          const allMoved = livingPlayerUnits.length > 0 && livingPlayerUnits.every((unit) => newMovedUnits.has(unit.id))
+          const playerUnits = unitManager.current.getUnitsByTeam("player")
+          const allMoved = playerUnits.length > 0 && playerUnits.every(({ unit }) => newMovedUnits.has(unit.id))
 
           if (allMoved) {
             setShowPhaseTransition(true)
@@ -904,9 +779,10 @@ export default function GameMap() {
 
   const renderTile = (tile: Tile, x: number, y: number) => {
     const isSelected = selectedTile.x === x && selectedTile.y === y
-    const isPlayerUnit = tile.unit?.team === "player"
-    const isEnemyUnit = tile.unit?.team === "enemy"
-    const unitHasMoved = tile.unit ? movedUnits.has(tile.unit.id) : false
+    const unit = unitManager.current.getUnitAtPosition({ x, y })
+    const isPlayerUnit = unit?.team === "player"
+    const isEnemyUnit = unit?.team === "enemy"
+    const unitHasMoved = unit ? movedUnits.has(unit.id) : false
     const tileKey = `${x},${y}`
 
     // Determine overlay color based on game state
@@ -953,18 +829,18 @@ export default function GameMap() {
 
         {overlayClass && <div className={`absolute inset-0 ${overlayClass} pointer-events-none z-10`} />}
 
-        {tile.unit && (
+        {unit && (
           <div className="absolute inset-0 flex items-center justify-center z-20">
             <img
-              src={tile.unit.image || "/placeholder.svg"}
-              alt={tile.unit.name}
+              src={unit.image || "/placeholder.svg"}
+              alt={unit.name}
               className={`w-12 h-12 object-contain filter drop-shadow-md ${unitHasMoved ? "grayscale opacity-60" : ""}`}
             />
             {/* HP Bar */}
             <div className="absolute bottom-0 left-0 right-0 h-1 bg-black/50">
               <div
                 className={`h-full ${isPlayerUnit ? "bg-green-400" : "bg-red-400"} ${unitHasMoved ? "opacity-60" : ""}`}
-                style={{ width: `${(tile.unit.stats.hp / tile.unit.stats.maxHp) * 100}%` }}
+                style={{ width: `${(unit.stats.hp / unit.stats.maxHp) * 100}%` }}
               />
             </div>
           </div>
@@ -974,7 +850,8 @@ export default function GameMap() {
   }
 
   const currentTile = gameMap[selectedTile.y]?.[selectedTile.x]
-  const displayUnit = hoveredUnit || selectedUnit || currentTile?.unit
+  const unitAtTile = unitManager.current.getUnitAtPosition(selectedTile)
+  const displayUnit = hoveredUnit || selectedUnit || unitAtTile
 
   const handleWeaponSelect = (weapon: any) => {
     setSelectedWeapon(weapon)
@@ -1008,6 +885,14 @@ export default function GameMap() {
     setShowCombatPreview(false)
     setShowTargetSelection(true)
   }
+
+  // Debug: Validate unit manager integrity
+  useEffect(() => {
+    const validation = unitManager.current.validateIntegrity()
+    if (!validation.valid) {
+      console.error("Unit manager integrity check failed:", validation.errors)
+    }
+  })
 
   return (
     <div className="min-h-screen bg-slate-900 text-white p-4">
@@ -1052,6 +937,7 @@ export default function GameMap() {
           </span>
           {activeUnit && <span>Active: {activeUnit.name}</span>}
           <span>Moved Units: {movedUnits.size}</span>
+          <span>Total Units: {unitManager.current.getAllUnits().length}</span>
         </div>
       </div>
 
@@ -1089,9 +975,9 @@ export default function GameMap() {
 
             for (const tileKey of attackTiles) {
               const [x, y] = tileKey.split(",").map(Number)
-              const tile = gameMap[y]?.[x]
-              if (tile?.unit && tile.unit.team === "enemy") {
-                targets.push({ unit: tile.unit, position: { x, y } })
+              const unit = unitManager.current.getUnitAtPosition({ x, y })
+              if (unit && unit.team === "enemy") {
+                targets.push({ unit, position: { x, y } })
               }
             }
             return targets
