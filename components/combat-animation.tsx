@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react"
 import { Card } from "@/components/ui/card"
 import type { Unit, Weapon, CombatResult } from "@/lib/types"
+import { calculateCombatPreview, executeAttack } from "@/lib/combat-utils"
 
 interface FloatingText {
   id: string
@@ -32,17 +33,8 @@ export default function CombatAnimation({
   const [defenderAnimating, setDefenderAnimating] = useState(false)
   const [floatingTexts, setFloatingTexts] = useState<FloatingText[]>([])
 
-  // Calculate combat stats
-  const calculateCombatStats = (unit: Unit, weapon: Weapon) => {
-    const attack = unit.stats.str + weapon.might
-    const hit = Math.min(100, Math.max(0, unit.stats.skill * 2 + weapon.hit))
-    const crit = Math.min(100, Math.max(0, Math.floor(unit.stats.skill / 2) + weapon.crit))
-
-    return { attack, hit, crit }
-  }
-
-  const attackerStats = calculateCombatStats(attacker, attackerWeapon)
-  const defenderStats = defenderWeapon ? calculateCombatStats(defender, defenderWeapon) : { attack: 0, hit: 0, crit: 0 }
+  // Get combat preview for stats display
+  const combatPreview = calculateCombatPreview(attacker, defender, attackerWeapon, defenderWeapon)
 
   // Add state for visual HP tracking
   const [currentAttackerHP, setCurrentAttackerHP] = useState(attacker.stats.hp)
@@ -76,9 +68,13 @@ export default function CombatAnimation({
       })
       if (isCancelled) return
 
-      // Calculate if units can double attack (speed difference of 4+)
-      const attackerCanDouble = attacker.stats.spd >= defender.stats.spd + 4
-      const defenderCanDouble = defender.stats.spd >= attacker.stats.spd + 4
+      // Track combat results
+      let totalAttackerDamage = 0
+      let totalDefenderDamage = 0
+      let attackerHit = false
+      let defenderHit = false
+      let attackerCrit = false
+      let defenderCrit = false
 
       // === ATTACKER'S FIRST ATTACK ===
       setPhase("attacker-turn")
@@ -100,26 +96,28 @@ export default function CombatAnimation({
       })
       if (isCancelled) return
 
-      // Calculate attack result
-      const attackerHitRoll = Math.random() * 100
-      const attackerHit = attackerHitRoll <= attackerStats.hit
-      const attackerCritRoll = Math.random() * 100
-      const attackerCrit = attackerHit && attackerCritRoll <= attackerStats.crit
+      // Execute first attack
+      const firstAttack = executeAttack(
+        attacker,
+        defender,
+        attackerWeapon,
+        combatPreview.attackerHitRate,
+        combatPreview.attackerStats.crit,
+        combatPreview.attackerDamage,
+      )
 
-      let attackerDamage = 0
-      if (attackerHit) {
-        const baseDamage = Math.max(0, attackerStats.attack - defender.stats.def)
-        attackerDamage = attackerCrit ? baseDamage * 3 : baseDamage
+      if (firstAttack.hit) {
+        totalAttackerDamage += firstAttack.damage
+        setCurrentDefenderHP((prev) => Math.max(0, prev - firstAttack.damage))
+        attackerHit = true
+        if (firstAttack.crit) attackerCrit = true
 
         // Show floating damage text
-        if (attackerCrit) {
-          addFloatingText(`CRIT ${attackerDamage}`, "crit", "defender")
+        if (firstAttack.crit) {
+          addFloatingText(`CRIT ${firstAttack.damage}`, "crit", "defender")
         } else {
-          addFloatingText(`${attackerDamage}`, "damage", "defender")
+          addFloatingText(`${firstAttack.damage}`, "damage", "defender")
         }
-
-        // Update defender's visual HP immediately after hit
-        setCurrentDefenderHP((prev) => Math.max(0, prev - attackerDamage))
       } else {
         // Show miss text
         addFloatingText("MISS", "miss", "defender")
@@ -136,12 +134,11 @@ export default function CombatAnimation({
       })
       if (isCancelled) return
 
-      // === DEFENDER COUNTERATTACK ===
-      let defenderDamage = 0
-      let defenderHit = false
-      let defenderCrit = false
+      // Check if defender is still alive for counterattack
+      const defenderAlive = currentDefenderHP - (firstAttack.hit ? firstAttack.damage : 0) > 0
 
-      if (defenderWeapon && currentDefenderHP > 0) {
+      // === DEFENDER COUNTERATTACK (only if alive and can counter) ===
+      if (defenderAlive && combatPreview.defenderCanCounter && defenderWeapon) {
         // Pause between attacks
         await new Promise((resolve) => {
           const timeout = setTimeout(resolve, 600)
@@ -169,25 +166,28 @@ export default function CombatAnimation({
         })
         if (isCancelled) return
 
-        // Calculate counter result
-        const defenderHitRoll = Math.random() * 100
-        defenderHit = defenderHitRoll <= defenderStats.hit
-        const defenderCritRoll = Math.random() * 100
-        defenderCrit = defenderHit && defenderCritRoll <= defenderStats.crit
+        // Execute counter attack
+        const counterAttack = executeAttack(
+          defender,
+          attacker,
+          defenderWeapon,
+          combatPreview.defenderHitRate,
+          combatPreview.defenderStats.crit,
+          combatPreview.defenderDamage,
+        )
 
-        if (defenderHit) {
-          const baseDamage = Math.max(0, defenderStats.attack - attacker.stats.def)
-          defenderDamage = defenderCrit ? baseDamage * 3 : baseDamage
+        if (counterAttack.hit) {
+          totalDefenderDamage += counterAttack.damage
+          setCurrentAttackerHP((prev) => Math.max(0, prev - counterAttack.damage))
+          defenderHit = true
+          if (counterAttack.crit) defenderCrit = true
 
           // Show floating damage text
-          if (defenderCrit) {
-            addFloatingText(`CRIT ${defenderDamage}`, "crit", "attacker")
+          if (counterAttack.crit) {
+            addFloatingText(`CRIT ${counterAttack.damage}`, "crit", "attacker")
           } else {
-            addFloatingText(`${defenderDamage}`, "damage", "attacker")
+            addFloatingText(`${counterAttack.damage}`, "damage", "attacker")
           }
-
-          // Update attacker's visual HP immediately after hit
-          setCurrentAttackerHP((prev) => Math.max(0, prev - defenderDamage))
         } else {
           // Show miss text
           addFloatingText("MISS", "miss", "attacker")
@@ -205,10 +205,12 @@ export default function CombatAnimation({
         if (isCancelled) return
       }
 
-      // === ATTACKER'S SECOND ATTACK (if can double) ===
-      let attackerSecondDamage = 0
-      let attackerSecondCrit = false
-      if (attackerCanDouble && currentDefenderHP > 0 && currentAttackerHP > 0) {
+      // Check current HP states for double attacks
+      const currentDefenderAlive = currentDefenderHP - totalAttackerDamage > 0
+      const currentAttackerAlive = currentAttackerHP - totalDefenderDamage > 0
+
+      // === ATTACKER'S SECOND ATTACK (if can double, defender is alive, and attacker is alive) ===
+      if (combatPreview.attackerCanDouble && currentDefenderAlive && currentAttackerAlive) {
         // Pause between attacks
         await new Promise((resolve) => {
           const timeout = setTimeout(resolve, 600)
@@ -235,24 +237,28 @@ export default function CombatAnimation({
         })
         if (isCancelled) return
 
-        const secondHitRoll = Math.random() * 100
-        const secondHit = secondHitRoll <= attackerStats.hit
-        const secondCritRoll = Math.random() * 100
-        attackerSecondCrit = secondHit && secondCritRoll <= attackerStats.crit
+        // Execute second attack
+        const secondAttack = executeAttack(
+          attacker,
+          defender,
+          attackerWeapon,
+          combatPreview.attackerHitRate,
+          combatPreview.attackerStats.crit,
+          combatPreview.attackerDamage,
+        )
 
-        if (secondHit) {
-          const baseDamage = Math.max(0, attackerStats.attack - defender.stats.def)
-          attackerSecondDamage = attackerSecondCrit ? baseDamage * 3 : baseDamage
+        if (secondAttack.hit) {
+          totalAttackerDamage += secondAttack.damage
+          setCurrentDefenderHP((prev) => Math.max(0, prev - secondAttack.damage))
+          attackerHit = true
+          if (secondAttack.crit) attackerCrit = true
 
           // Show floating damage text
-          if (attackerSecondCrit) {
-            addFloatingText(`CRIT ${attackerSecondDamage}`, "crit", "defender")
+          if (secondAttack.crit) {
+            addFloatingText(`CRIT ${secondAttack.damage}`, "crit", "defender")
           } else {
-            addFloatingText(`${attackerSecondDamage}`, "damage", "defender")
+            addFloatingText(`${secondAttack.damage}`, "damage", "defender")
           }
-
-          // Update defender's visual HP
-          setCurrentDefenderHP((prev) => Math.max(0, prev - attackerSecondDamage))
         } else {
           addFloatingText("MISS", "miss", "defender")
         }
@@ -267,10 +273,18 @@ export default function CombatAnimation({
         if (isCancelled) return
       }
 
-      // === DEFENDER'S SECOND ATTACK (if can double) ===
-      let defenderSecondDamage = 0
-      let defenderSecondCrit = false
-      if (defenderCanDouble && defenderWeapon && currentDefenderHP > 0 && currentAttackerHP > 0) {
+      // Update alive status after potential second attack
+      const finalDefenderAlive = currentDefenderHP - totalAttackerDamage > 0
+      const finalAttackerAlive = currentAttackerHP - totalDefenderDamage > 0
+
+      // === DEFENDER'S SECOND ATTACK (if can double, both units alive, and can counter) ===
+      if (
+        combatPreview.defenderCanDouble &&
+        combatPreview.defenderCanCounter &&
+        defenderWeapon &&
+        finalDefenderAlive &&
+        finalAttackerAlive
+      ) {
         // Pause between attacks
         await new Promise((resolve) => {
           const timeout = setTimeout(resolve, 600)
@@ -297,24 +311,28 @@ export default function CombatAnimation({
         })
         if (isCancelled) return
 
-        const secondHitRoll = Math.random() * 100
-        const secondHit = secondHitRoll <= defenderStats.hit
-        const secondCritRoll = Math.random() * 100
-        defenderSecondCrit = secondHit && secondCritRoll <= defenderStats.crit
+        // Execute second counter
+        const secondCounter = executeAttack(
+          defender,
+          attacker,
+          defenderWeapon,
+          combatPreview.defenderHitRate,
+          combatPreview.defenderStats.crit,
+          combatPreview.defenderDamage,
+        )
 
-        if (secondHit) {
-          const baseDamage = Math.max(0, defenderStats.attack - attacker.stats.def)
-          defenderSecondDamage = defenderSecondCrit ? baseDamage * 3 : baseDamage
+        if (secondCounter.hit) {
+          totalDefenderDamage += secondCounter.damage
+          setCurrentAttackerHP((prev) => Math.max(0, prev - secondCounter.damage))
+          defenderHit = true
+          if (secondCounter.crit) defenderCrit = true
 
           // Show floating damage text
-          if (defenderSecondCrit) {
-            addFloatingText(`CRIT ${defenderSecondDamage}`, "crit", "attacker")
+          if (secondCounter.crit) {
+            addFloatingText(`CRIT ${secondCounter.damage}`, "crit", "attacker")
           } else {
-            addFloatingText(`${defenderSecondDamage}`, "damage", "attacker")
+            addFloatingText(`${secondCounter.damage}`, "damage", "attacker")
           }
-
-          // Update attacker's visual HP
-          setCurrentAttackerHP((prev) => Math.max(0, prev - defenderSecondDamage))
         } else {
           addFloatingText("MISS", "miss", "attacker")
         }
@@ -331,16 +349,13 @@ export default function CombatAnimation({
 
       if (isCancelled) return
 
-      const totalAttackerDamage = attackerDamage + attackerSecondDamage
-      const totalDefenderDamage = defenderDamage + defenderSecondDamage
-
       const result: CombatResult = {
         attackerDamage: totalAttackerDamage,
         defenderDamage: totalDefenderDamage,
-        attackerHit: attackerHit || attackerSecondDamage > 0,
-        defenderHit: defenderHit || defenderSecondDamage > 0,
-        attackerCrit: attackerCrit || attackerSecondCrit,
-        defenderCrit: defenderCrit || defenderSecondCrit,
+        attackerHit,
+        defenderHit,
+        attackerCrit,
+        defenderCrit,
       }
 
       // Wait a bit longer to see final floating texts
@@ -401,9 +416,7 @@ export default function CombatAnimation({
               {phase === "attacker-turn" && attackerAnimating && (
                 <div className="absolute -top-4 left-1/2 transform -translate-x-1/2">
                   <div className="bg-yellow-400 text-black px-2 py-1 rounded font-bold text-sm animate-bounce">
-                    {attacker.stats.spd >= defender.stats.spd + 4 && currentDefenderHP < defender.stats.hp
-                      ? "DOUBLE!"
-                      : "ATTACK!"}
+                    {combatPreview.attackerCanDouble && currentDefenderHP < defender.stats.hp ? "DOUBLE!" : "ATTACK!"}
                   </div>
                 </div>
               )}
@@ -445,9 +458,7 @@ export default function CombatAnimation({
               {phase === "defender-turn" && defenderAnimating && (
                 <div className="absolute -top-4 left-1/2 transform -translate-x-1/2">
                   <div className="bg-red-400 text-white px-2 py-1 rounded font-bold text-sm animate-bounce">
-                    {defender.stats.spd >= attacker.stats.spd + 4 && currentAttackerHP < attacker.stats.hp
-                      ? "DOUBLE!"
-                      : "COUNTER!"}
+                    {combatPreview.defenderCanDouble && currentAttackerHP < attacker.stats.hp ? "DOUBLE!" : "COUNTER!"}
                   </div>
                 </div>
               )}
@@ -487,15 +498,15 @@ export default function CombatAnimation({
               <div className="grid grid-cols-3 gap-4 text-white">
                 <div className="text-center">
                   <div className="text-xs text-yellow-200">HIT</div>
-                  <div className="text-lg font-bold">{attackerStats.hit}</div>
+                  <div className="text-lg font-bold">{combatPreview.attackerHitRate}</div>
                 </div>
                 <div className="text-center">
                   <div className="text-xs text-yellow-200">DMG</div>
-                  <div className="text-lg font-bold">{attackerStats.attack}</div>
+                  <div className="text-lg font-bold">{combatPreview.attackerDamage}</div>
                 </div>
                 <div className="text-center">
                   <div className="text-xs text-yellow-200">CRT</div>
-                  <div className="text-lg font-bold">{attackerStats.crit}</div>
+                  <div className="text-lg font-bold">{combatPreview.attackerStats.crit}</div>
                 </div>
               </div>
 
@@ -528,15 +539,15 @@ export default function CombatAnimation({
               <div className="grid grid-cols-3 gap-4 text-white">
                 <div className="text-center">
                   <div className="text-xs text-yellow-200">HIT</div>
-                  <div className="text-lg font-bold">{defenderStats.hit}</div>
+                  <div className="text-lg font-bold">{combatPreview.defenderHitRate}</div>
                 </div>
                 <div className="text-center">
                   <div className="text-xs text-yellow-200">DMG</div>
-                  <div className="text-lg font-bold">{defenderStats.attack}</div>
+                  <div className="text-lg font-bold">{combatPreview.defenderDamage}</div>
                 </div>
                 <div className="text-center">
                   <div className="text-xs text-yellow-200">CRT</div>
-                  <div className="text-lg font-bold">{defenderStats.crit}</div>
+                  <div className="text-lg font-bold">{combatPreview.defenderStats.crit}</div>
                 </div>
               </div>
 

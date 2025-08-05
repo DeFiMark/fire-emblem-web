@@ -1,33 +1,8 @@
 "use client"
 
 import { useEffect } from "react"
-
-interface Unit {
-  id: string
-  name: string
-  class: string
-  image: string
-  team: "player" | "enemy"
-  stats: {
-    hp: number
-    maxHp: number
-    str: number
-    skill: number
-    spd: number
-    luck: number
-    def: number
-    res: number
-  }
-  inventory: Array<{
-    id: string
-    name: string
-    type: string
-    might: number
-    hit: number
-    crit: number
-    equipped?: boolean
-  }>
-}
+import type { Unit } from "@/lib/types"
+import { calculateCombatPreview, getWeaponIcon } from "@/lib/combat-utils"
 
 interface CombatPreviewProps {
   attacker: Unit
@@ -57,49 +32,23 @@ export default function CombatPreview({ attacker, defender, onConfirm, onCancel 
     return () => window.removeEventListener("keydown", handleKeyPress)
   }, [onConfirm, onCancel])
 
-  // Calculate combat stats
-  const calculateCombatStats = (unit: Unit, isAttacker: boolean) => {
-    const weapon = unit.inventory.find((w) => w.equipped)
-    if (!weapon) return { attack: 0, hit: 0, crit: 0, avoid: 0, weapon }
+  // Get weapons
+  const attackerWeapon = attacker.inventory.find((w) => w.equipped)
+  const defenderWeapon = defender.inventory.find((w) => w.equipped)
 
-    const attack = unit.stats.str + weapon.might
-    const hit = unit.stats.skill * 2 + weapon.hit
-    const crit = Math.floor(unit.stats.skill / 2) + weapon.crit
-    const avoid = unit.stats.spd * 2 + unit.stats.luck
-
-    return { attack, hit, crit, avoid, weapon }
+  if (!attackerWeapon) {
+    return (
+      <div className="fixed top-4 right-4 z-50">
+        <div className="bg-red-600 border-2 border-yellow-400 rounded-lg p-4 text-white text-center">
+          <p>No weapon equipped!</p>
+          <p className="text-xs mt-2">Press S to cancel</p>
+        </div>
+      </div>
+    )
   }
 
-  const attackerStats = calculateCombatStats(attacker, true)
-  const defenderStats = calculateCombatStats(defender, false)
-
-  // Calculate actual hit rates and damage
-  const attackerHitRate = Math.max(0, Math.min(100, attackerStats.hit - defenderStats.avoid))
-  const defenderHitRate = Math.max(0, Math.min(100, defenderStats.hit - attackerStats.avoid))
-
-  const attackerDamage = Math.max(0, attackerStats.attack - defender.stats.def)
-  const defenderDamage = Math.max(0, defenderStats.attack - attacker.stats.def)
-
-  // Check for doubling
-  const attackerCanDouble = attacker.stats.spd >= defender.stats.spd + 4
-  const defenderCanDouble = defender.stats.spd >= attacker.stats.spd + 4
-
-  const getWeaponIcon = (type: string) => {
-    switch (type) {
-      case "sword":
-        return "⚔️"
-      case "lance":
-        return "🔱"
-      case "axe":
-        return "🪓"
-      case "bow":
-        return "🏹"
-      case "magic":
-        return "✨"
-      default:
-        return "⚔️"
-    }
-  }
+  // Calculate combat preview using utility
+  const preview = calculateCombatPreview(attacker, defender, attackerWeapon, defenderWeapon)
 
   return (
     <div className="fixed top-4 right-4 z-50">
@@ -109,7 +58,7 @@ export default function CombatPreview({ attacker, defender, onConfirm, onCancel 
       >
         {/* Header with attacker info */}
         <div className="bg-gradient-to-r from-amber-500 to-amber-600 px-3 py-2 flex items-center space-x-2 border-b-2 border-yellow-300">
-          <span className="text-lg">{getWeaponIcon(attackerStats.weapon?.type || "sword")}</span>
+          <span className="text-lg">{getWeaponIcon(attackerWeapon.type)}</span>
           <span className="text-white font-bold text-lg">{attacker.name}</span>
         </div>
 
@@ -123,17 +72,17 @@ export default function CombatPreview({ attacker, defender, onConfirm, onCancel 
             </div>
             <div className="py-1 px-2 border-b border-red-400">
               <div className="text-xs text-red-100">Mt</div>
-              <div className="text-lg font-bold">{attackerDamage}</div>
+              <div className="text-lg font-bold">{preview.attackerDamage}</div>
             </div>
             <div className="py-1 px-2 border-b border-red-400">
               <div className="text-xs text-red-100">Hit</div>
-              <div className="text-lg font-bold">{attackerHitRate}</div>
+              <div className="text-lg font-bold">{preview.attackerHitRate}</div>
             </div>
             <div className="py-1 px-2">
               <div className="text-xs text-red-100">Crit</div>
-              <div className="text-lg font-bold">{attackerStats.crit}</div>
+              <div className="text-lg font-bold">{preview.attackerStats.crit}</div>
             </div>
-            {attackerCanDouble && (
+            {preview.attackerCanDouble && (
               <div className="py-1 px-2 bg-red-700">
                 <div className="text-xs text-red-100">x2</div>
               </div>
@@ -148,17 +97,17 @@ export default function CombatPreview({ attacker, defender, onConfirm, onCancel 
             </div>
             <div className="py-1 px-2 border-b border-blue-400">
               <div className="text-xs text-blue-100">Mt</div>
-              <div className="text-lg font-bold">{defenderStats.weapon ? defenderDamage : "--"}</div>
+              <div className="text-lg font-bold">{defenderWeapon ? preview.defenderDamage : "--"}</div>
             </div>
             <div className="py-1 px-2 border-b border-blue-400">
               <div className="text-xs text-blue-100">Hit</div>
-              <div className="text-lg font-bold">{defenderStats.weapon ? defenderHitRate : "--"}</div>
+              <div className="text-lg font-bold">{defenderWeapon ? preview.defenderHitRate : "--"}</div>
             </div>
             <div className="py-1 px-2">
               <div className="text-xs text-blue-100">Crit</div>
-              <div className="text-lg font-bold">{defenderStats.weapon ? defenderStats.crit : "--"}</div>
+              <div className="text-lg font-bold">{defenderWeapon ? preview.defenderStats.crit : "--"}</div>
             </div>
-            {defenderCanDouble && (
+            {preview.defenderCanDouble && (
               <div className="py-1 px-2 bg-blue-700">
                 <div className="text-xs text-blue-100">x2</div>
               </div>
@@ -170,8 +119,8 @@ export default function CombatPreview({ attacker, defender, onConfirm, onCancel 
         <div className="bg-gradient-to-r from-amber-500 to-amber-600 px-3 py-2 flex items-center space-x-2 border-t-2 border-yellow-300">
           <span className="text-white font-bold text-sm">{defender.name}</span>
           <div className="flex items-center space-x-1 ml-auto">
-            <span className="text-sm">{getWeaponIcon(defenderStats.weapon?.type || "sword")}</span>
-            <span className="text-white text-sm">{defenderStats.weapon?.name || "No Weapon"}</span>
+            <span className="text-sm">{getWeaponIcon(defenderWeapon?.type || "sword")}</span>
+            <span className="text-white text-sm">{defenderWeapon?.name || "No Weapon"}</span>
           </div>
         </div>
 
