@@ -343,6 +343,9 @@ export default function GameMap() {
     if (!validation.valid) {
       console.error("Unit manager integrity check failed:", validation.errors)
     }
+
+    // Force re-render to show units immediately
+    setSelectedTile((prev) => ({ ...prev }))
   }, [units])
 
   // Handle keyboard input
@@ -475,6 +478,20 @@ export default function GameMap() {
       }
     } else if (gameState === "unit-selected") {
       const tileKey = `${selectedTile.x},${selectedTile.y}`
+
+      // Check if we're selecting the same tile as the active unit (open menu without moving)
+      if (
+        activeUnit &&
+        activeUnitPosition &&
+        selectedTile.x === activeUnitPosition.x &&
+        selectedTile.y === activeUnitPosition.y
+      ) {
+        // Open action menu at current position without moving
+        setGameState("unit-moved")
+        setShowActionMenu(true)
+        return
+      }
+
       if (movementRange.has(tileKey) && activeUnit && activeUnitPosition) {
         // Check if destination is not occupied
         if (!unitManager.current.isPositionOccupied(selectedTile)) {
@@ -515,8 +532,11 @@ export default function GameMap() {
       setCurrentPath([])
     } else if (gameState === "unit-moved") {
       // Cancel move - return unit to original position
-      if (activeUnit && originalUnitPosition) {
-        unitManager.current.moveUnit(activeUnit.id, originalUnitPosition)
+      if (activeUnit && originalUnitPosition && activeUnitPosition) {
+        // Only move back if the unit actually moved
+        if (originalUnitPosition.x !== activeUnitPosition.x || originalUnitPosition.y !== activeUnitPosition.y) {
+          unitManager.current.moveUnit(activeUnit.id, originalUnitPosition)
+        }
         setSelectedTile(originalUnitPosition)
         setActiveUnitPosition(originalUnitPosition)
         setGameState("unit-selected")
@@ -550,9 +570,23 @@ export default function GameMap() {
         if (activeUnit) {
           setMovedUnits((prev) => {
             const newMovedUnits = new Set([...prev, activeUnit.id])
+
+            // Check for phase transition immediately
+            setTimeout(() => {
+              const playerUnits = unitManager.current.getUnitsByTeam("player")
+              const allMoved = playerUnits.length > 0 && playerUnits.every(({ unit }) => newMovedUnits.has(unit.id))
+
+              if (allMoved) {
+                setShowPhaseTransition(true)
+                setCurrentPhase("Enemy")
+              }
+            }, 100)
+
             return newMovedUnits
           })
         }
+
+        // Reset state after marking as moved
         setGameState("normal")
         setActiveUnit(null)
         setActiveUnitPosition(null)
@@ -561,14 +595,6 @@ export default function GameMap() {
         setMovementRange(new Set())
         setAttackRange(new Set())
         setCurrentPath([])
-
-        // Check for phase transition after state updates
-        setTimeout(() => {
-          if (checkAllPlayerUnitsMoved()) {
-            setShowPhaseTransition(true)
-            setCurrentPhase("Enemy")
-          }
-        }, 100)
         break
       default:
         console.log(`Action selected: ${action}`)
@@ -598,6 +624,18 @@ export default function GameMap() {
       // Mark unit as moved
       setMovedUnits((prev) => {
         const newMovedUnits = new Set([...prev, activeUnit.id])
+
+        // Check for phase transition immediately
+        setTimeout(() => {
+          const playerUnits = unitManager.current.getUnitsByTeam("player")
+          const allMoved = playerUnits.length > 0 && playerUnits.every(({ unit }) => newMovedUnits.has(unit.id))
+
+          if (allMoved) {
+            setShowPhaseTransition(true)
+            setCurrentPhase("Enemy")
+          }
+        }, 100)
+
         return newMovedUnits
       })
     }
@@ -612,14 +650,6 @@ export default function GameMap() {
     setMovementRange(new Set())
     setAttackRange(new Set())
     setCurrentPath([])
-
-    // Check for phase transition after state updates
-    setTimeout(() => {
-      if (checkAllPlayerUnitsMoved()) {
-        setShowPhaseTransition(true)
-        setCurrentPhase("Enemy")
-      }
-    }, 100)
   }
 
   const handleTradeCancel = () => {
