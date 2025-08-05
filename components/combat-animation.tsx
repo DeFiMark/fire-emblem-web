@@ -36,6 +36,10 @@ export default function CombatAnimation({
   const attackerStats = calculateCombatStats(attacker, attackerWeapon)
   const defenderStats = defenderWeapon ? calculateCombatStats(defender, defenderWeapon) : { attack: 0, hit: 0, crit: 0 }
 
+  // Add state for visual HP tracking
+  const [currentAttackerHP, setCurrentAttackerHP] = useState(attacker.stats.hp)
+  const [currentDefenderHP, setCurrentDefenderHP] = useState(defender.stats.hp)
+
   useEffect(() => {
     let isCancelled = false
     const timeouts: NodeJS.Timeout[] = []
@@ -43,9 +47,9 @@ export default function CombatAnimation({
     const sequence = async () => {
       if (isCancelled) return
 
-      // Setup phase
+      // Setup phase - longer to let players see the matchup
       await new Promise((resolve) => {
-        const timeout = setTimeout(resolve, 1000)
+        const timeout = setTimeout(resolve, 1500)
         timeouts.push(timeout)
         return timeout
       })
@@ -55,16 +59,27 @@ export default function CombatAnimation({
       const attackerCanDouble = attacker.stats.spd >= defender.stats.spd + 4
       const defenderCanDouble = defender.stats.spd >= attacker.stats.spd + 4
 
-      // Attacker's first attack
+      // === ATTACKER'S FIRST ATTACK ===
       setPhase("attacker-turn")
-      setAttackerAnimating(true)
+
+      // Show "ATTACK!" indicator first
       await new Promise((resolve) => {
-        const timeout = setTimeout(resolve, 800)
+        const timeout = setTimeout(resolve, 300)
         timeouts.push(timeout)
         return timeout
       })
       if (isCancelled) return
 
+      // Start attack animation
+      setAttackerAnimating(true)
+      await new Promise((resolve) => {
+        const timeout = setTimeout(resolve, 600)
+        timeouts.push(timeout)
+        return timeout
+      })
+      if (isCancelled) return
+
+      // Calculate attack result
       const attackerHitRoll = Math.random() * 100
       const attackerHit = attackerHitRoll <= attackerStats.hit
       const attackerCritRoll = Math.random() * 100
@@ -74,32 +89,56 @@ export default function CombatAnimation({
       if (attackerHit) {
         const baseDamage = Math.max(0, attackerStats.attack - defender.stats.def)
         attackerDamage = attackerCrit ? baseDamage * 3 : baseDamage
+
+        // Update defender's visual HP immediately after hit
+        setCurrentDefenderHP((prev) => Math.max(0, prev - attackerDamage))
       }
 
+      // End attack animation
       setAttackerAnimating(false)
 
-      // Defender counterattack (if alive and has weapon)
+      // Pause to show the result
+      await new Promise((resolve) => {
+        const timeout = setTimeout(resolve, 800)
+        timeouts.push(timeout)
+        return timeout
+      })
+      if (isCancelled) return
+
+      // === DEFENDER COUNTERATTACK ===
       let defenderDamage = 0
       let defenderHit = false
       let defenderCrit = false
 
-      if (defenderWeapon && defender.stats.hp - attackerDamage > 0) {
+      if (defenderWeapon && currentDefenderHP > 0) {
+        // Pause between attacks
         await new Promise((resolve) => {
-          const timeout = setTimeout(resolve, 500)
+          const timeout = setTimeout(resolve, 600)
           timeouts.push(timeout)
           return timeout
         })
         if (isCancelled) return
 
         setPhase("defender-turn")
-        setDefenderAnimating(true)
+
+        // Show "COUNTER!" indicator first
         await new Promise((resolve) => {
-          const timeout = setTimeout(resolve, 800)
+          const timeout = setTimeout(resolve, 300)
           timeouts.push(timeout)
           return timeout
         })
         if (isCancelled) return
 
+        // Start counter animation
+        setDefenderAnimating(true)
+        await new Promise((resolve) => {
+          const timeout = setTimeout(resolve, 600)
+          timeouts.push(timeout)
+          return timeout
+        })
+        if (isCancelled) return
+
+        // Calculate counter result
         const defenderHitRoll = Math.random() * 100
         defenderHit = defenderHitRoll <= defenderStats.hit
         const defenderCritRoll = Math.random() * 100
@@ -108,26 +147,48 @@ export default function CombatAnimation({
         if (defenderHit) {
           const baseDamage = Math.max(0, defenderStats.attack - attacker.stats.def)
           defenderDamage = defenderCrit ? baseDamage * 3 : baseDamage
+
+          // Update attacker's visual HP immediately after hit
+          setCurrentAttackerHP((prev) => Math.max(0, prev - defenderDamage))
         }
 
+        // End counter animation
         setDefenderAnimating(false)
+
+        // Pause to show the result
+        await new Promise((resolve) => {
+          const timeout = setTimeout(resolve, 800)
+          timeouts.push(timeout)
+          return timeout
+        })
+        if (isCancelled) return
       }
 
-      // Attacker's second attack (if can double and defender is still alive)
+      // === ATTACKER'S SECOND ATTACK (if can double) ===
       let attackerSecondDamage = 0
       let attackerSecondCrit = false
-      if (attackerCanDouble && defender.stats.hp - attackerDamage > 0 && attacker.stats.hp - defenderDamage > 0) {
+      if (attackerCanDouble && currentDefenderHP > 0 && currentAttackerHP > 0) {
+        // Pause between attacks
         await new Promise((resolve) => {
-          const timeout = setTimeout(resolve, 500)
+          const timeout = setTimeout(resolve, 600)
           timeouts.push(timeout)
           return timeout
         })
         if (isCancelled) return
 
         setPhase("attacker-turn")
+
+        // Show "DOUBLE!" indicator
+        await new Promise((resolve) => {
+          const timeout = setTimeout(resolve, 300)
+          timeouts.push(timeout)
+          return timeout
+        })
+        if (isCancelled) return
+
         setAttackerAnimating(true)
         await new Promise((resolve) => {
-          const timeout = setTimeout(resolve, 800)
+          const timeout = setTimeout(resolve, 600)
           timeouts.push(timeout)
           return timeout
         })
@@ -141,31 +202,46 @@ export default function CombatAnimation({
         if (secondHit) {
           const baseDamage = Math.max(0, attackerStats.attack - defender.stats.def)
           attackerSecondDamage = attackerSecondCrit ? baseDamage * 3 : baseDamage
+
+          // Update defender's visual HP
+          setCurrentDefenderHP((prev) => Math.max(0, prev - attackerSecondDamage))
         }
 
         setAttackerAnimating(false)
+
+        await new Promise((resolve) => {
+          const timeout = setTimeout(resolve, 800)
+          timeouts.push(timeout)
+          return timeout
+        })
+        if (isCancelled) return
       }
 
-      // Defender's second attack (if can double and still alive)
+      // === DEFENDER'S SECOND ATTACK (if can double) ===
       let defenderSecondDamage = 0
       let defenderSecondCrit = false
-      if (
-        defenderCanDouble &&
-        defenderWeapon &&
-        defender.stats.hp - attackerDamage - attackerSecondDamage > 0 &&
-        attacker.stats.hp - defenderDamage > 0
-      ) {
+      if (defenderCanDouble && defenderWeapon && currentDefenderHP > 0 && currentAttackerHP > 0) {
+        // Pause between attacks
         await new Promise((resolve) => {
-          const timeout = setTimeout(resolve, 500)
+          const timeout = setTimeout(resolve, 600)
           timeouts.push(timeout)
           return timeout
         })
         if (isCancelled) return
 
         setPhase("defender-turn")
+
+        // Show "DOUBLE!" indicator
+        await new Promise((resolve) => {
+          const timeout = setTimeout(resolve, 300)
+          timeouts.push(timeout)
+          return timeout
+        })
+        if (isCancelled) return
+
         setDefenderAnimating(true)
         await new Promise((resolve) => {
-          const timeout = setTimeout(resolve, 800)
+          const timeout = setTimeout(resolve, 600)
           timeouts.push(timeout)
           return timeout
         })
@@ -179,9 +255,19 @@ export default function CombatAnimation({
         if (secondHit) {
           const baseDamage = Math.max(0, defenderStats.attack - attacker.stats.def)
           defenderSecondDamage = defenderSecondCrit ? baseDamage * 3 : baseDamage
+
+          // Update attacker's visual HP
+          setCurrentAttackerHP((prev) => Math.max(0, prev - defenderSecondDamage))
         }
 
         setDefenderAnimating(false)
+
+        await new Promise((resolve) => {
+          const timeout = setTimeout(resolve, 800)
+          timeouts.push(timeout)
+          return timeout
+        })
+        if (isCancelled) return
       }
 
       if (isCancelled) return
@@ -199,8 +285,9 @@ export default function CombatAnimation({
       }
       setCombatResult(result)
 
+      // Show final result longer
       await new Promise((resolve) => {
-        const timeout = setTimeout(resolve, 1500)
+        const timeout = setTimeout(resolve, 2000)
         timeouts.push(timeout)
         return timeout
       })
@@ -256,7 +343,9 @@ export default function CombatAnimation({
               {phase === "attacker-turn" && attackerAnimating && (
                 <div className="absolute -top-4 left-1/2 transform -translate-x-1/2">
                   <div className="bg-yellow-400 text-black px-2 py-1 rounded font-bold text-sm animate-bounce">
-                    ATTACK!
+                    {attacker.stats.spd >= defender.stats.spd + 4 && currentDefenderHP < defender.stats.hp
+                      ? "DOUBLE!"
+                      : "ATTACK!"}
                   </div>
                 </div>
               )}
@@ -276,7 +365,9 @@ export default function CombatAnimation({
               {phase === "defender-turn" && defenderAnimating && (
                 <div className="absolute -top-4 left-1/2 transform -translate-x-1/2">
                   <div className="bg-red-400 text-white px-2 py-1 rounded font-bold text-sm animate-bounce">
-                    COUNTER!
+                    {defender.stats.spd >= attacker.stats.spd + 4 && currentAttackerHP < attacker.stats.hp
+                      ? "DOUBLE!"
+                      : "COUNTER!"}
                   </div>
                 </div>
               )}
@@ -311,18 +402,18 @@ export default function CombatAnimation({
                 <span className="text-sm text-white">{attackerWeapon.name}</span>
               </div>
 
-              {/* HP Bar */}
+              {/* HP Bar for Attacker */}
               <div className="mt-2">
                 <div className="flex justify-between text-xs text-yellow-200 mb-1">
                   <span>HP</span>
                   <span>
-                    {attacker.stats.hp}/{attacker.stats.maxHp}
+                    {currentAttackerHP}/{attacker.stats.maxHp}
                   </span>
                 </div>
                 <div className="h-2 bg-black/30 rounded overflow-hidden">
                   <div
                     className="h-full bg-green-400 transition-all duration-500"
-                    style={{ width: `${(attacker.stats.hp / attacker.stats.maxHp) * 100}%` }}
+                    style={{ width: `${(currentAttackerHP / attacker.stats.maxHp) * 100}%` }}
                   />
                 </div>
               </div>
@@ -352,18 +443,18 @@ export default function CombatAnimation({
                 <span className="text-sm text-white">{defenderWeapon?.name || "No Weapon"}</span>
               </div>
 
-              {/* HP Bar */}
+              {/* HP Bar for Defender */}
               <div className="mt-2">
                 <div className="flex justify-between text-xs text-yellow-200 mb-1">
                   <span>HP</span>
                   <span>
-                    {defender.stats.hp}/{defender.stats.maxHp}
+                    {currentDefenderHP}/{defender.stats.maxHp}
                   </span>
                 </div>
                 <div className="h-2 bg-black/30 rounded overflow-hidden">
                   <div
                     className="h-full bg-green-400 transition-all duration-500"
-                    style={{ width: `${(defender.stats.hp / defender.stats.maxHp) * 100}%` }}
+                    style={{ width: `${(currentDefenderHP / defender.stats.maxHp) * 100}%` }}
                   />
                 </div>
               </div>
