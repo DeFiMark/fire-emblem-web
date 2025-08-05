@@ -77,9 +77,19 @@ export default function CombatAnimation({
     : { attack: 0, hit: 0, crit: 0 }
 
   useEffect(() => {
+    let isCancelled = false
+    const timeouts: NodeJS.Timeout[] = []
+
     const sequence = async () => {
+      if (isCancelled) return
+
       // Setup phase
-      await new Promise((resolve) => setTimeout(resolve, 1000))
+      await new Promise((resolve) => {
+        const timeout = setTimeout(resolve, 1000)
+        timeouts.push(timeout)
+        return timeout
+      })
+      if (isCancelled) return
 
       // Calculate if units can double attack (speed difference of 4+)
       const attackerCanDouble = attacker.stats.spd >= defender.stats.spd + 4
@@ -88,7 +98,12 @@ export default function CombatAnimation({
       // Attacker's first attack
       setPhase("attacker-turn")
       setAttackerAnimating(true)
-      await new Promise((resolve) => setTimeout(resolve, 800))
+      await new Promise((resolve) => {
+        const timeout = setTimeout(resolve, 800)
+        timeouts.push(timeout)
+        return timeout
+      })
+      if (isCancelled) return
 
       const attackerHitRoll = Math.random() * 100
       const attackerHit = attackerHitRoll <= attackerStats.hit
@@ -109,10 +124,21 @@ export default function CombatAnimation({
       let defenderCrit = false
 
       if (defenderWeapon && defender.stats.hp - attackerDamage > 0) {
-        await new Promise((resolve) => setTimeout(resolve, 500))
+        await new Promise((resolve) => {
+          const timeout = setTimeout(resolve, 500)
+          timeouts.push(timeout)
+          return timeout
+        })
+        if (isCancelled) return
+
         setPhase("defender-turn")
         setDefenderAnimating(true)
-        await new Promise((resolve) => setTimeout(resolve, 800))
+        await new Promise((resolve) => {
+          const timeout = setTimeout(resolve, 800)
+          timeouts.push(timeout)
+          return timeout
+        })
+        if (isCancelled) return
 
         const defenderHitRoll = Math.random() * 100
         defenderHit = defenderHitRoll <= defenderStats.hit
@@ -130,10 +156,21 @@ export default function CombatAnimation({
       // Attacker's second attack (if can double and defender is still alive)
       let attackerSecondDamage = 0
       if (attackerCanDouble && defender.stats.hp - attackerDamage > 0 && attacker.stats.hp - defenderDamage > 0) {
-        await new Promise((resolve) => setTimeout(resolve, 500))
+        await new Promise((resolve) => {
+          const timeout = setTimeout(resolve, 500)
+          timeouts.push(timeout)
+          return timeout
+        })
+        if (isCancelled) return
+
         setPhase("attacker-turn")
         setAttackerAnimating(true)
-        await new Promise((resolve) => setTimeout(resolve, 800))
+        await new Promise((resolve) => {
+          const timeout = setTimeout(resolve, 800)
+          timeouts.push(timeout)
+          return timeout
+        })
+        if (isCancelled) return
 
         const secondHitRoll = Math.random() * 100
         const secondHit = secondHitRoll <= attackerStats.hit
@@ -156,10 +193,21 @@ export default function CombatAnimation({
         defender.stats.hp - attackerDamage - attackerSecondDamage > 0 &&
         attacker.stats.hp - defenderDamage > 0
       ) {
-        await new Promise((resolve) => setTimeout(resolve, 500))
+        await new Promise((resolve) => {
+          const timeout = setTimeout(resolve, 500)
+          timeouts.push(timeout)
+          return timeout
+        })
+        if (isCancelled) return
+
         setPhase("defender-turn")
         setDefenderAnimating(true)
-        await new Promise((resolve) => setTimeout(resolve, 800))
+        await new Promise((resolve) => {
+          const timeout = setTimeout(resolve, 800)
+          timeouts.push(timeout)
+          return timeout
+        })
+        if (isCancelled) return
 
         const secondHitRoll = Math.random() * 100
         const secondHit = secondHitRoll <= defenderStats.hit
@@ -174,6 +222,8 @@ export default function CombatAnimation({
         setDefenderAnimating(false)
       }
 
+      if (isCancelled) return
+
       const totalAttackerDamage = attackerDamage + attackerSecondDamage
       const totalDefenderDamage = defenderDamage + defenderSecondDamage
 
@@ -187,12 +237,25 @@ export default function CombatAnimation({
       }
       setCombatResult(result)
 
-      await new Promise((resolve) => setTimeout(resolve, 1500))
+      await new Promise((resolve) => {
+        const timeout = setTimeout(resolve, 1500)
+        timeouts.push(timeout)
+        return timeout
+      })
+      if (isCancelled) return
+
+      // Only call onComplete once
       onComplete(result)
     }
 
     sequence()
-  }, [attacker, defender, attackerWeapon, defenderWeapon, attackerStats, defenderStats, onComplete])
+
+    // Cleanup function
+    return () => {
+      isCancelled = true
+      timeouts.forEach((timeout) => clearTimeout(timeout))
+    }
+  }, []) // Empty dependency array - only run once
 
   return (
     <div className="fixed inset-0 z-50 bg-gradient-to-b from-green-800 via-green-600 to-green-800">
