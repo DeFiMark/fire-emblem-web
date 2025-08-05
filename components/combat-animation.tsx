@@ -97,7 +97,7 @@ export default function CombatAnimation({
 
       let attackerDamage = 0
       if (attackerHit) {
-        const baseDamage = Math.max(1, attackerStats.attack - defender.stats.def)
+        const baseDamage = Math.max(0, attackerStats.attack - defender.stats.def)
         attackerDamage = attackerCrit ? baseDamage * 3 : baseDamage
       }
 
@@ -120,7 +120,7 @@ export default function CombatAnimation({
         defenderCrit = defenderHit && defenderCritRoll <= defenderStats.crit
 
         if (defenderHit) {
-          const baseDamage = Math.max(1, defenderStats.attack - attacker.stats.def)
+          const baseDamage = Math.max(0, defenderStats.attack - attacker.stats.def)
           defenderDamage = defenderCrit ? baseDamage * 3 : baseDamage
         }
 
@@ -141,7 +141,7 @@ export default function CombatAnimation({
         const secondCrit = secondHit && secondCritRoll <= attackerStats.crit
 
         if (secondHit) {
-          const baseDamage = Math.max(1, attackerStats.attack - defender.stats.def)
+          const baseDamage = Math.max(0, attackerStats.attack - defender.stats.def)
           attackerSecondDamage = secondCrit ? baseDamage * 3 : baseDamage
         }
 
@@ -167,7 +167,7 @@ export default function CombatAnimation({
         const secondCrit = secondHit && secondCritRoll <= defenderStats.crit
 
         if (secondHit) {
-          const baseDamage = Math.max(1, defenderStats.attack - attacker.stats.def)
+          const baseDamage = Math.max(0, defenderStats.attack - attacker.stats.def)
           defenderSecondDamage = secondCrit ? baseDamage * 3 : baseDamage
         }
 
