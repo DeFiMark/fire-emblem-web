@@ -4,6 +4,14 @@ import { useState, useEffect } from "react"
 import { Card } from "@/components/ui/card"
 import type { Unit, Weapon, CombatResult } from "@/lib/types"
 
+interface FloatingText {
+  id: string
+  text: string
+  type: "damage" | "crit" | "miss"
+  target: "attacker" | "defender"
+  visible: boolean
+}
+
 interface CombatAnimationProps {
   attacker: Unit
   defender: Unit
@@ -22,7 +30,7 @@ export default function CombatAnimation({
   const [phase, setPhase] = useState<"setup" | "attacker-turn" | "defender-turn" | "complete">("setup")
   const [attackerAnimating, setAttackerAnimating] = useState(false)
   const [defenderAnimating, setDefenderAnimating] = useState(false)
-  const [combatResult, setCombatResult] = useState<CombatResult | null>(null)
+  const [floatingTexts, setFloatingTexts] = useState<FloatingText[]>([])
 
   // Calculate combat stats
   const calculateCombatStats = (unit: Unit, weapon: Weapon) => {
@@ -39,6 +47,19 @@ export default function CombatAnimation({
   // Add state for visual HP tracking
   const [currentAttackerHP, setCurrentAttackerHP] = useState(attacker.stats.hp)
   const [currentDefenderHP, setCurrentDefenderHP] = useState(defender.stats.hp)
+
+  // Function to add floating text
+  const addFloatingText = (text: string, type: "damage" | "crit" | "miss", target: "attacker" | "defender") => {
+    const id = `${Date.now()}-${Math.random()}`
+    const newText: FloatingText = { id, text, type, target, visible: true }
+
+    setFloatingTexts((prev) => [...prev, newText])
+
+    // Remove the text after animation
+    setTimeout(() => {
+      setFloatingTexts((prev) => prev.filter((t) => t.id !== id))
+    }, 2000)
+  }
 
   useEffect(() => {
     let isCancelled = false
@@ -90,8 +111,18 @@ export default function CombatAnimation({
         const baseDamage = Math.max(0, attackerStats.attack - defender.stats.def)
         attackerDamage = attackerCrit ? baseDamage * 3 : baseDamage
 
+        // Show floating damage text
+        if (attackerCrit) {
+          addFloatingText(`CRIT ${attackerDamage}`, "crit", "defender")
+        } else {
+          addFloatingText(`${attackerDamage}`, "damage", "defender")
+        }
+
         // Update defender's visual HP immediately after hit
         setCurrentDefenderHP((prev) => Math.max(0, prev - attackerDamage))
+      } else {
+        // Show miss text
+        addFloatingText("MISS", "miss", "defender")
       }
 
       // End attack animation
@@ -148,8 +179,18 @@ export default function CombatAnimation({
           const baseDamage = Math.max(0, defenderStats.attack - attacker.stats.def)
           defenderDamage = defenderCrit ? baseDamage * 3 : baseDamage
 
+          // Show floating damage text
+          if (defenderCrit) {
+            addFloatingText(`CRIT ${defenderDamage}`, "crit", "attacker")
+          } else {
+            addFloatingText(`${defenderDamage}`, "damage", "attacker")
+          }
+
           // Update attacker's visual HP immediately after hit
           setCurrentAttackerHP((prev) => Math.max(0, prev - defenderDamage))
+        } else {
+          // Show miss text
+          addFloatingText("MISS", "miss", "attacker")
         }
 
         // End counter animation
@@ -203,8 +244,17 @@ export default function CombatAnimation({
           const baseDamage = Math.max(0, attackerStats.attack - defender.stats.def)
           attackerSecondDamage = attackerSecondCrit ? baseDamage * 3 : baseDamage
 
+          // Show floating damage text
+          if (attackerSecondCrit) {
+            addFloatingText(`CRIT ${attackerSecondDamage}`, "crit", "defender")
+          } else {
+            addFloatingText(`${attackerSecondDamage}`, "damage", "defender")
+          }
+
           // Update defender's visual HP
           setCurrentDefenderHP((prev) => Math.max(0, prev - attackerSecondDamage))
+        } else {
+          addFloatingText("MISS", "miss", "defender")
         }
 
         setAttackerAnimating(false)
@@ -256,8 +306,17 @@ export default function CombatAnimation({
           const baseDamage = Math.max(0, defenderStats.attack - attacker.stats.def)
           defenderSecondDamage = defenderSecondCrit ? baseDamage * 3 : baseDamage
 
+          // Show floating damage text
+          if (defenderSecondCrit) {
+            addFloatingText(`CRIT ${defenderSecondDamage}`, "crit", "attacker")
+          } else {
+            addFloatingText(`${defenderSecondDamage}`, "damage", "attacker")
+          }
+
           // Update attacker's visual HP
           setCurrentAttackerHP((prev) => Math.max(0, prev - defenderSecondDamage))
+        } else {
+          addFloatingText("MISS", "miss", "attacker")
         }
 
         setDefenderAnimating(false)
@@ -283,11 +342,10 @@ export default function CombatAnimation({
         attackerCrit: attackerCrit || attackerSecondCrit,
         defenderCrit: defenderCrit || defenderSecondCrit,
       }
-      setCombatResult(result)
 
-      // Show final result longer
+      // Wait a bit longer to see final floating texts
       await new Promise((resolve) => {
-        const timeout = setTimeout(resolve, 2000)
+        const timeout = setTimeout(resolve, 1500)
         timeouts.push(timeout)
         return timeout
       })
@@ -349,6 +407,28 @@ export default function CombatAnimation({
                   </div>
                 </div>
               )}
+
+              {/* Floating text for attacker (when they take damage) */}
+              {floatingTexts
+                .filter((text) => text.target === "attacker")
+                .map((text) => (
+                  <div
+                    key={text.id}
+                    className={`absolute -top-8 left-1/2 transform -translate-x-1/2 pointer-events-none animate-bounce ${
+                      text.type === "crit"
+                        ? "text-yellow-400 text-xl font-bold"
+                        : text.type === "damage"
+                          ? "text-red-400 text-lg font-bold"
+                          : "text-gray-400 text-lg font-bold"
+                    }`}
+                    style={{
+                      animation: "floatUp 2s ease-out forwards",
+                      textShadow: "2px 2px 4px rgba(0,0,0,0.8)",
+                    }}
+                  >
+                    {text.text === "MISS" ? "MISS" : `${text.text} DMG`}
+                  </div>
+                ))}
             </div>
 
             {/* Defender */}
@@ -371,6 +451,28 @@ export default function CombatAnimation({
                   </div>
                 </div>
               )}
+
+              {/* Floating text for defender (when they take damage) */}
+              {floatingTexts
+                .filter((text) => text.target === "defender")
+                .map((text) => (
+                  <div
+                    key={text.id}
+                    className={`absolute -top-8 left-1/2 transform -translate-x-1/2 pointer-events-none animate-bounce ${
+                      text.type === "crit"
+                        ? "text-yellow-400 text-xl font-bold"
+                        : text.type === "damage"
+                          ? "text-red-400 text-lg font-bold"
+                          : "text-gray-400 text-lg font-bold"
+                    }`}
+                    style={{
+                      animation: "floatUp 2s ease-out forwards",
+                      textShadow: "2px 2px 4px rgba(0,0,0,0.8)",
+                    }}
+                  >
+                    {text.text === "MISS" ? "MISS" : `${text.text} DMG`}
+                  </div>
+                ))}
             </div>
           </div>
         </div>
@@ -463,41 +565,19 @@ export default function CombatAnimation({
         </div>
       </div>
 
-      {/* Combat result display with crit support */}
-      {combatResult && (
-        <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2">
-          <Card className="bg-black/80 border-2 border-yellow-400">
-            <div className="p-4 text-center text-white">
-              <div className="space-y-2">
-                <div>
-                  {combatResult.attackerHit ? (
-                    <span className={combatResult.attackerCrit ? "text-yellow-400" : "text-green-400"}>
-                      {attacker.name} {combatResult.attackerCrit ? "crits" : "hits"} for {combatResult.attackerDamage}{" "}
-                      damage!
-                      {combatResult.attackerCrit && " ⚡"}
-                    </span>
-                  ) : (
-                    <span className="text-red-400">{attacker.name} misses!</span>
-                  )}
-                </div>
-                {defenderWeapon && (
-                  <div>
-                    {combatResult.defenderHit ? (
-                      <span className={combatResult.defenderCrit ? "text-yellow-400" : "text-green-400"}>
-                        {defender.name} {combatResult.defenderCrit ? "crits" : "hits"} for {combatResult.defenderDamage}{" "}
-                        damage!
-                        {combatResult.defenderCrit && " ⚡"}
-                      </span>
-                    ) : (
-                      <span className="text-red-400">{defender.name} misses!</span>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-          </Card>
-        </div>
-      )}
+      {/* CSS for floating animation */}
+      <style jsx>{`
+        @keyframes floatUp {
+          0% {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0px);
+          }
+          100% {
+            opacity: 0;
+            transform: translateX(-50%) translateY(-40px);
+          }
+        }
+      `}</style>
     </div>
   )
 }
