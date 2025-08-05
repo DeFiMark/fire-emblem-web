@@ -5,64 +5,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Star, Sword, Package, Shield, User } from "lucide-react"
-
-interface Unit {
-  id: string
-  name: string
-  class: string
-  image: string
-  team: "player" | "enemy"
-  level: number
-  exp: number
-  stats: {
-    hp: number
-    maxHp: number
-    str: number
-    mag: number
-    skill: number
-    spd: number
-    luck: number
-    def: number
-    res: number
-    con: number
-    aid: number
-    move: number
-  }
-  growthRates: {
-    hp: number
-    str: number
-    mag: number
-    skill: number
-    spd: number
-    luck: number
-    def: number
-    res: number
-  }
-  inventory: Array<{
-    id: string
-    name: string
-    type: string
-    might: number
-    hit: number
-    crit: number
-    range: string
-    uses: number
-    maxUses: number
-    equipped?: boolean
-  }>
-  weaponLevels: Array<{
-    type: string
-    rank: string
-    exp: number
-  }>
-  supports: Array<{
-    characterId: string
-    characterName: string
-    level: string
-  }>
-  condition: string
-  leadership: number
-}
+import type { Unit } from "@/lib/types"
 
 interface UnitMenuProps {
   unit: Unit

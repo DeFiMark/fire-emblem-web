@@ -2,45 +2,14 @@
 
 import { useState, useEffect } from "react"
 import { Card } from "@/components/ui/card"
-
-interface Unit {
-  id: string
-  name: string
-  class: string
-  image: string
-  team: "player" | "enemy"
-  stats: {
-    hp: number
-    maxHp: number
-    str: number
-    skill: number
-    spd: number
-    luck: number
-    def: number
-  }
-}
-
-interface Weapon {
-  id: string
-  name: string
-  might: number
-  hit: number
-  crit: number
-}
+import type { Unit, Weapon, CombatResult } from "@/lib/types"
 
 interface CombatAnimationProps {
   attacker: Unit
   defender: Unit
   attackerWeapon: Weapon
   defenderWeapon?: Weapon
-  onComplete: (result: {
-    attackerDamage: number
-    defenderDamage: number
-    attackerHit: boolean
-    defenderHit: boolean
-    attackerCrit?: boolean
-    defenderCrit?: boolean
-  }) => void
+  onComplete: (result: CombatResult) => void
 }
 
 export default function CombatAnimation({
@@ -53,17 +22,10 @@ export default function CombatAnimation({
   const [phase, setPhase] = useState<"setup" | "attacker-turn" | "defender-turn" | "complete">("setup")
   const [attackerAnimating, setAttackerAnimating] = useState(false)
   const [defenderAnimating, setDefenderAnimating] = useState(false)
-  const [combatResult, setCombatResult] = useState<{
-    attackerDamage: number
-    defenderDamage: number
-    attackerHit: boolean
-    defenderHit: boolean
-    attackerCrit?: boolean
-    defenderCrit?: boolean
-  } | null>(null)
+  const [combatResult, setCombatResult] = useState<CombatResult | null>(null)
 
   // Calculate combat stats
-  const calculateCombatStats = (unit: Unit, weapon: Weapon, isAttacker: boolean) => {
+  const calculateCombatStats = (unit: Unit, weapon: Weapon) => {
     const attack = unit.stats.str + weapon.might
     const hit = Math.min(100, Math.max(0, unit.stats.skill * 2 + weapon.hit))
     const crit = Math.min(100, Math.max(0, Math.floor(unit.stats.skill / 2) + weapon.crit))
@@ -71,10 +33,8 @@ export default function CombatAnimation({
     return { attack, hit, crit }
   }
 
-  const attackerStats = calculateCombatStats(attacker, attackerWeapon, true)
-  const defenderStats = defenderWeapon
-    ? calculateCombatStats(defender, defenderWeapon, false)
-    : { attack: 0, hit: 0, crit: 0 }
+  const attackerStats = calculateCombatStats(attacker, attackerWeapon)
+  const defenderStats = defenderWeapon ? calculateCombatStats(defender, defenderWeapon) : { attack: 0, hit: 0, crit: 0 }
 
   useEffect(() => {
     let isCancelled = false
@@ -155,6 +115,7 @@ export default function CombatAnimation({
 
       // Attacker's second attack (if can double and defender is still alive)
       let attackerSecondDamage = 0
+      let attackerSecondCrit = false
       if (attackerCanDouble && defender.stats.hp - attackerDamage > 0 && attacker.stats.hp - defenderDamage > 0) {
         await new Promise((resolve) => {
           const timeout = setTimeout(resolve, 500)
@@ -175,11 +136,11 @@ export default function CombatAnimation({
         const secondHitRoll = Math.random() * 100
         const secondHit = secondHitRoll <= attackerStats.hit
         const secondCritRoll = Math.random() * 100
-        const secondCrit = secondHit && secondCritRoll <= attackerStats.crit
+        attackerSecondCrit = secondHit && secondCritRoll <= attackerStats.crit
 
         if (secondHit) {
           const baseDamage = Math.max(0, attackerStats.attack - defender.stats.def)
-          attackerSecondDamage = secondCrit ? baseDamage * 3 : baseDamage
+          attackerSecondDamage = attackerSecondCrit ? baseDamage * 3 : baseDamage
         }
 
         setAttackerAnimating(false)
@@ -187,6 +148,7 @@ export default function CombatAnimation({
 
       // Defender's second attack (if can double and still alive)
       let defenderSecondDamage = 0
+      let defenderSecondCrit = false
       if (
         defenderCanDouble &&
         defenderWeapon &&
@@ -212,11 +174,11 @@ export default function CombatAnimation({
         const secondHitRoll = Math.random() * 100
         const secondHit = secondHitRoll <= defenderStats.hit
         const secondCritRoll = Math.random() * 100
-        const secondCrit = secondHit && secondCritRoll <= defenderStats.crit
+        defenderSecondCrit = secondHit && secondCritRoll <= defenderStats.crit
 
         if (secondHit) {
           const baseDamage = Math.max(0, defenderStats.attack - attacker.stats.def)
-          defenderSecondDamage = secondCrit ? baseDamage * 3 : baseDamage
+          defenderSecondDamage = defenderSecondCrit ? baseDamage * 3 : baseDamage
         }
 
         setDefenderAnimating(false)
@@ -227,13 +189,13 @@ export default function CombatAnimation({
       const totalAttackerDamage = attackerDamage + attackerSecondDamage
       const totalDefenderDamage = defenderDamage + defenderSecondDamage
 
-      const result = {
+      const result: CombatResult = {
         attackerDamage: totalAttackerDamage,
         defenderDamage: totalDefenderDamage,
         attackerHit: attackerHit || attackerSecondDamage > 0,
         defenderHit: defenderHit || defenderSecondDamage > 0,
-        attackerCrit: attackerCrit,
-        defenderCrit: defenderCrit,
+        attackerCrit: attackerCrit || attackerSecondCrit,
+        defenderCrit: defenderCrit || defenderSecondCrit,
       }
       setCombatResult(result)
 
@@ -410,7 +372,7 @@ export default function CombatAnimation({
         </div>
       </div>
 
-      {/* Combat result display */}
+      {/* Combat result display with crit support */}
       {combatResult && (
         <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2">
           <Card className="bg-black/80 border-2 border-yellow-400">
@@ -418,8 +380,10 @@ export default function CombatAnimation({
               <div className="space-y-2">
                 <div>
                   {combatResult.attackerHit ? (
-                    <span className="text-green-400">
-                      {attacker.name} hits for {combatResult.attackerDamage} damage!
+                    <span className={combatResult.attackerCrit ? "text-yellow-400" : "text-green-400"}>
+                      {attacker.name} {combatResult.attackerCrit ? "crits" : "hits"} for {combatResult.attackerDamage}{" "}
+                      damage!
+                      {combatResult.attackerCrit && " ⚡"}
                     </span>
                   ) : (
                     <span className="text-red-400">{attacker.name} misses!</span>
@@ -428,8 +392,10 @@ export default function CombatAnimation({
                 {defenderWeapon && (
                   <div>
                     {combatResult.defenderHit ? (
-                      <span className="text-green-400">
-                        {defender.name} hits for {combatResult.defenderDamage} damage!
+                      <span className={combatResult.defenderCrit ? "text-yellow-400" : "text-green-400"}>
+                        {defender.name} {combatResult.defenderCrit ? "crits" : "hits"} for {combatResult.defenderDamage}{" "}
+                        damage!
+                        {combatResult.defenderCrit && " ⚡"}
                       </span>
                     ) : (
                       <span className="text-red-400">{defender.name} misses!</span>
