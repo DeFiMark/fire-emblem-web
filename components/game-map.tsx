@@ -833,13 +833,26 @@ export default function GameMap() {
           backgroundImage: `url(${tile.image})`,
           backgroundSize: "cover",
           backgroundPosition: "center",
+          backgroundRepeat: "no-repeat",
           boxSizing: "border-box",
         }}
       >
-        {overlayClass && <div className={`absolute inset-0 ${overlayClass} pointer-events-none`} />}
+        {/* Ensure tile image is visible even with overlays */}
+        <div
+          className="absolute inset-0 opacity-90"
+          style={{
+            backgroundImage: `url(${tile.image})`,
+            backgroundSize: "cover",
+            backgroundPosition: "center",
+            backgroundRepeat: "no-repeat",
+            zIndex: 1,
+          }}
+        />
+
+        {overlayClass && <div className={`absolute inset-0 ${overlayClass} pointer-events-none z-10`} />}
 
         {tile.unit && (
-          <div className="absolute inset-0 flex items-center justify-center">
+          <div className="absolute inset-0 flex items-center justify-center z-20">
             <img
               src={tile.unit.image || "/placeholder.svg"}
               alt={tile.unit.name}

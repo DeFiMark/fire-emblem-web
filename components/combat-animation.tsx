@@ -38,6 +38,8 @@ interface CombatAnimationProps {
     defenderDamage: number
     attackerHit: boolean
     defenderHit: boolean
+    attackerCrit?: boolean
+    defenderCrit?: boolean
   }) => void
 }
 
@@ -56,6 +58,8 @@ export default function CombatAnimation({
     defenderDamage: number
     attackerHit: boolean
     defenderHit: boolean
+    attackerCrit?: boolean
+    defenderCrit?: boolean
   } | null>(null)
 
   // Calculate combat stats
@@ -77,46 +81,114 @@ export default function CombatAnimation({
       // Setup phase
       await new Promise((resolve) => setTimeout(resolve, 1000))
 
-      // Attacker's turn
+      // Calculate if units can double attack (speed difference of 4+)
+      const attackerCanDouble = attacker.stats.spd >= defender.stats.spd + 4
+      const defenderCanDouble = defender.stats.spd >= attacker.stats.spd + 4
+
+      // Attacker's first attack
       setPhase("attacker-turn")
       setAttackerAnimating(true)
-
       await new Promise((resolve) => setTimeout(resolve, 800))
 
-      // Calculate attacker hit
       const attackerHitRoll = Math.random() * 100
       const attackerHit = attackerHitRoll <= attackerStats.hit
-      const attackerDamage = attackerHit ? Math.max(1, attackerStats.attack - defender.stats.def) : 0
+      const attackerCritRoll = Math.random() * 100
+      const attackerCrit = attackerHit && attackerCritRoll <= attackerStats.crit
+
+      let attackerDamage = 0
+      if (attackerHit) {
+        const baseDamage = Math.max(1, attackerStats.attack - defender.stats.def)
+        attackerDamage = attackerCrit ? baseDamage * 3 : baseDamage
+      }
 
       setAttackerAnimating(false)
 
+      // Defender counterattack (if alive and has weapon)
+      let defenderDamage = 0
+      let defenderHit = false
+      let defenderCrit = false
+
       if (defenderWeapon && defender.stats.hp - attackerDamage > 0) {
-        // Defender counterattack
         await new Promise((resolve) => setTimeout(resolve, 500))
         setPhase("defender-turn")
         setDefenderAnimating(true)
-
         await new Promise((resolve) => setTimeout(resolve, 800))
 
         const defenderHitRoll = Math.random() * 100
-        const defenderHit = defenderHitRoll <= defenderStats.hit
-        const defenderDamage = defenderHit ? Math.max(1, defenderStats.attack - attacker.stats.def) : 0
+        defenderHit = defenderHitRoll <= defenderStats.hit
+        const defenderCritRoll = Math.random() * 100
+        defenderCrit = defenderHit && defenderCritRoll <= defenderStats.crit
+
+        if (defenderHit) {
+          const baseDamage = Math.max(1, defenderStats.attack - attacker.stats.def)
+          defenderDamage = defenderCrit ? baseDamage * 3 : baseDamage
+        }
 
         setDefenderAnimating(false)
-
-        const result = { attackerDamage, defenderDamage, attackerHit, defenderHit }
-        setCombatResult(result)
-
-        await new Promise((resolve) => setTimeout(resolve, 1500))
-        onComplete(result)
-      } else {
-        // No counterattack
-        const result = { attackerDamage, defenderDamage: 0, attackerHit, defenderHit: false }
-        setCombatResult(result)
-
-        await new Promise((resolve) => setTimeout(resolve, 1500))
-        onComplete(result)
       }
+
+      // Attacker's second attack (if can double and defender is still alive)
+      let attackerSecondDamage = 0
+      if (attackerCanDouble && defender.stats.hp - attackerDamage > 0 && attacker.stats.hp - defenderDamage > 0) {
+        await new Promise((resolve) => setTimeout(resolve, 500))
+        setPhase("attacker-turn")
+        setAttackerAnimating(true)
+        await new Promise((resolve) => setTimeout(resolve, 800))
+
+        const secondHitRoll = Math.random() * 100
+        const secondHit = secondHitRoll <= attackerStats.hit
+        const secondCritRoll = Math.random() * 100
+        const secondCrit = secondHit && secondCritRoll <= attackerStats.crit
+
+        if (secondHit) {
+          const baseDamage = Math.max(1, attackerStats.attack - defender.stats.def)
+          attackerSecondDamage = secondCrit ? baseDamage * 3 : baseDamage
+        }
+
+        setAttackerAnimating(false)
+      }
+
+      // Defender's second attack (if can double and still alive)
+      let defenderSecondDamage = 0
+      if (
+        defenderCanDouble &&
+        defenderWeapon &&
+        defender.stats.hp - attackerDamage - attackerSecondDamage > 0 &&
+        attacker.stats.hp - defenderDamage > 0
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, 500))
+        setPhase("defender-turn")
+        setDefenderAnimating(true)
+        await new Promise((resolve) => setTimeout(resolve, 800))
+
+        const secondHitRoll = Math.random() * 100
+        const secondHit = secondHitRoll <= defenderStats.hit
+        const secondCritRoll = Math.random() * 100
+        const secondCrit = secondHit && secondCritRoll <= defenderStats.crit
+
+        if (secondHit) {
+          const baseDamage = Math.max(1, defenderStats.attack - attacker.stats.def)
+          defenderSecondDamage = secondCrit ? baseDamage * 3 : baseDamage
+        }
+
+        setDefenderAnimating(false)
+      }
+
+      const totalAttackerDamage = attackerDamage + attackerSecondDamage
+      const totalDefenderDamage = defenderDamage + defenderSecondDamage
+
+      const result = {
+        attackerDamage: totalAttackerDamage,
+        defenderDamage: totalDefenderDamage,
+        attackerHit: attackerHit || attackerSecondDamage > 0,
+        defenderHit: defenderHit || defenderSecondDamage > 0,
+        attackerCrit: attackerCrit,
+        defenderCrit: defenderCrit,
+      }
+      setCombatResult(result)
+
+      await new Promise((resolve) => setTimeout(resolve, 1500))
+      onComplete(result)
     }
 
     sequence()

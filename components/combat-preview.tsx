@@ -80,6 +80,10 @@ export default function CombatPreview({ attacker, defender, onConfirm, onCancel 
   const attackerDamage = Math.max(0, attackerStats.attack - defender.stats.def)
   const defenderDamage = Math.max(0, defenderStats.attack - attacker.stats.def)
 
+  // Check for doubling
+  const attackerCanDouble = attacker.stats.spd >= defender.stats.spd + 4
+  const defenderCanDouble = defender.stats.spd >= attacker.stats.spd + 4
+
   const getWeaponIcon = (type: string) => {
     switch (type) {
       case "sword":
@@ -129,6 +133,11 @@ export default function CombatPreview({ attacker, defender, onConfirm, onCancel 
               <div className="text-xs text-red-100">Crit</div>
               <div className="text-lg font-bold">{attackerStats.crit}</div>
             </div>
+            {attackerCanDouble && (
+              <div className="py-1 px-2 bg-red-700">
+                <div className="text-xs text-red-100">x2</div>
+              </div>
+            )}
           </div>
 
           {/* Right column - Defender stats */}
@@ -149,6 +158,11 @@ export default function CombatPreview({ attacker, defender, onConfirm, onCancel 
               <div className="text-xs text-blue-100">Crit</div>
               <div className="text-lg font-bold">{defenderStats.weapon ? defenderStats.crit : "--"}</div>
             </div>
+            {defenderCanDouble && (
+              <div className="py-1 px-2 bg-blue-700">
+                <div className="text-xs text-blue-100">x2</div>
+              </div>
+            )}
           </div>
         </div>
 
