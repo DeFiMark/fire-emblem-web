@@ -2,13 +2,14 @@
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
-import { Sword, Shield, Users, Info } from "lucide-react"
+import { Sword, Shield, Users, Info, Map } from "lucide-react"
 
 interface LandingPageProps {
   onStartGame: () => void
+  onOpenBuilder: () => void
 }
 
-export default function LandingPage({ onStartGame }: LandingPageProps) {
+export default function LandingPage({ onStartGame, onOpenBuilder }: LandingPageProps) {
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-900 via-blue-900 to-slate-800 flex items-center justify-center p-4">
       <div className="max-w-4xl w-full text-center space-y-8">
@@ -42,14 +43,25 @@ export default function LandingPage({ onStartGame }: LandingPageProps) {
         {/* Main Menu */}
         <Card className="bg-slate-800/80 border-yellow-600/50 backdrop-blur-sm">
           <CardContent className="p-8 space-y-6">
-            <Button
-              onClick={onStartGame}
-              className="w-full text-xl py-6 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 text-white font-bold tracking-wide"
-              size="lg"
-            >
-              <Sword className="mr-3 h-6 w-6" />
-              START GAME
-            </Button>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <Button
+                onClick={onStartGame}
+                className="text-xl py-6 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 text-white font-bold tracking-wide"
+                size="lg"
+              >
+                <Sword className="mr-3 h-6 w-6" />
+                START GAME
+              </Button>
+
+              <Button
+                onClick={onOpenBuilder}
+                className="text-xl py-6 bg-gradient-to-r from-purple-600 to-purple-700 hover:from-purple-700 hover:to-purple-800 text-white font-bold tracking-wide"
+                size="lg"
+              >
+                <Map className="mr-3 h-6 w-6" />
+                MAP BUILDER
+              </Button>
+            </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <Button
@@ -80,9 +92,7 @@ export default function LandingPage({ onStartGame }: LandingPageProps) {
         </Card>
 
         {/* Footer */}
-        <p className="text-sm text-slate-400">
-          Use WASD or Arrow Keys to move • Press A to select units • Press W for unit info
-        </p>
+        <p className="text-sm text-slate-400">Use Arrow Keys to navigate • Press A to select • Press S to cancel</p>
       </div>
     </div>
   )

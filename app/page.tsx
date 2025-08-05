@@ -3,13 +3,18 @@
 import { useState } from "react"
 import LandingPage from "@/components/landing-page"
 import GameMap from "@/components/game-map"
+import MapBuilder from "@/components/map-builder"
 
 export default function Home() {
-  const [gameStarted, setGameStarted] = useState(false)
+  const [currentView, setCurrentView] = useState<"landing" | "game" | "builder">("landing")
 
-  if (!gameStarted) {
-    return <LandingPage onStartGame={() => setGameStarted(true)} />
+  if (currentView === "game") {
+    return <GameMap />
   }
 
-  return <GameMap />
+  if (currentView === "builder") {
+    return <MapBuilder />
+  }
+
+  return <LandingPage onStartGame={() => setCurrentView("game")} onOpenBuilder={() => setCurrentView("builder")} />
 }
