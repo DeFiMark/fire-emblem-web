@@ -366,7 +366,7 @@ export default function CombatAnimation({
                   <div>
                     {combatResult.defenderHit ? (
                       <span className="text-green-400">
-                        {defender.name} counters for {combatResult.defenderDamage} damage!
+                        {defender.name} hits for {combatResult.defenderDamage} damage!
                       </span>
                     ) : (
                       <span className="text-red-400">{defender.name} misses!</span>
