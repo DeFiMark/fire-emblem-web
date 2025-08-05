@@ -18,6 +18,8 @@ interface CombatAnimationProps {
   defender: Unit
   attackerWeapon: Weapon
   defenderWeapon?: Weapon
+  attackerTerrainType?: string
+  defenderTerrainType?: string
   onComplete: (result: CombatResult) => void
 }
 
@@ -26,6 +28,8 @@ export default function CombatAnimation({
   defender,
   attackerWeapon,
   defenderWeapon,
+  attackerTerrainType = "grass",
+  defenderTerrainType = "grass",
   onComplete,
 }: CombatAnimationProps) {
   const [phase, setPhase] = useState<"setup" | "attacker-turn" | "defender-turn" | "complete">("setup")
@@ -33,8 +37,15 @@ export default function CombatAnimation({
   const [defenderAnimating, setDefenderAnimating] = useState(false)
   const [floatingTexts, setFloatingTexts] = useState<FloatingText[]>([])
 
-  // Get combat preview for stats display
-  const combatPreview = calculateCombatPreview(attacker, defender, attackerWeapon, defenderWeapon)
+  // Get combat preview for stats display using proper terrain
+  const combatPreview = calculateCombatPreview(
+    attacker,
+    defender,
+    attackerWeapon,
+    defenderWeapon,
+    attackerTerrainType,
+    defenderTerrainType,
+  )
 
   // Add state for visual HP tracking
   const [currentAttackerHP, setCurrentAttackerHP] = useState(attacker.stats.hp)
@@ -96,7 +107,7 @@ export default function CombatAnimation({
       })
       if (isCancelled) return
 
-      // Execute first attack
+      // Execute first attack using proper combat calculations
       const firstAttack = executeAttack(
         attacker,
         defender,
@@ -104,6 +115,7 @@ export default function CombatAnimation({
         combatPreview.attackerHitRate,
         combatPreview.attackerStats.crit,
         combatPreview.attackerDamage,
+        defender.stats.luck,
       )
 
       if (firstAttack.hit) {
@@ -166,7 +178,7 @@ export default function CombatAnimation({
         })
         if (isCancelled) return
 
-        // Execute counter attack
+        // Execute counter attack using proper combat calculations
         const counterAttack = executeAttack(
           defender,
           attacker,
@@ -174,6 +186,7 @@ export default function CombatAnimation({
           combatPreview.defenderHitRate,
           combatPreview.defenderStats.crit,
           combatPreview.defenderDamage,
+          attacker.stats.luck,
         )
 
         if (counterAttack.hit) {
@@ -245,6 +258,7 @@ export default function CombatAnimation({
           combatPreview.attackerHitRate,
           combatPreview.attackerStats.crit,
           combatPreview.attackerDamage,
+          defender.stats.luck,
         )
 
         if (secondAttack.hit) {
@@ -319,6 +333,7 @@ export default function CombatAnimation({
           combatPreview.defenderHitRate,
           combatPreview.defenderStats.crit,
           combatPreview.defenderDamage,
+          attacker.stats.luck,
         )
 
         if (secondCounter.hit) {
@@ -506,7 +521,9 @@ export default function CombatAnimation({
                 </div>
                 <div className="text-center">
                   <div className="text-xs text-yellow-200">CRT</div>
-                  <div className="text-lg font-bold">{combatPreview.attackerStats.crit}</div>
+                  <div className="text-lg font-bold">
+                    {Math.max(0, combatPreview.attackerStats.crit - defender.stats.luck)}
+                  </div>
                 </div>
               </div>
 
@@ -547,7 +564,9 @@ export default function CombatAnimation({
                 </div>
                 <div className="text-center">
                   <div className="text-xs text-yellow-200">CRT</div>
-                  <div className="text-lg font-bold">{combatPreview.defenderStats.crit}</div>
+                  <div className="text-lg font-bold">
+                    {defenderWeapon ? Math.max(0, combatPreview.defenderStats.crit - attacker.stats.luck) : 0}
+                  </div>
                 </div>
               </div>
 

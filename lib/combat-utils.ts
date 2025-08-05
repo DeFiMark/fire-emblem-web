@@ -1,10 +1,12 @@
 import type { Unit, Weapon, CombatResult } from "./types"
+import { getTerrainData } from "./terrain-data"
 
 export interface CombatStats {
   attack: number
   hit: number
   crit: number
   avoid: number
+  effectiveSpeed: number
 }
 
 export interface CombatPreview {
@@ -25,16 +27,64 @@ export interface AttackResult {
   damage: number
 }
 
+export interface CombatOutcome {
+  attackerDefeated: boolean
+  defenderDefeated: boolean
+}
+
+/**
+ * Calculate effective speed for a unit with their weapon
+ * EFFECTIVE SPEED = Speed - Math.max(0, weapon.weight - CON)
+ */
+export function calculateEffectiveSpeed(unit: Unit, weapon: Weapon): number {
+  // For now, assume all weapons have weight 5 (can be added to weapon interface later)
+  const weaponWeight = 5
+  const speedPenalty = Math.max(0, weaponWeight - unit.stats.con)
+  return unit.stats.spd - speedPenalty
+}
+
 /**
  * Calculate combat stats for a unit with their equipped weapon
+ * Uses proper Fire Emblem formulas
  */
-export function calculateCombatStats(unit: Unit, weapon: Weapon): CombatStats {
-  const attack = unit.stats.str + weapon.might
-  const hit = Math.min(100, Math.max(0, unit.stats.skill * 2 + weapon.hit))
-  const crit = Math.min(100, Math.max(0, Math.floor(unit.stats.skill / 2) + weapon.crit))
-  const avoid = unit.stats.spd * 2 + unit.stats.luck
+export function calculateCombatStats(unit: Unit, weapon: Weapon, terrainType = "grass"): CombatStats {
+  const terrainData = getTerrainData(terrainType)
+  const effectiveSpeed = calculateEffectiveSpeed(unit, weapon)
 
-  return { attack, hit, crit, avoid }
+  // Physical damage calculation (magical weapons would use MAG instead of STR)
+  const attack = weapon.type === "magic" ? unit.stats.mag + weapon.might : unit.stats.str + weapon.might
+
+  // HIT = Weapon Hit + (Skill * 2)
+  const hit = Math.min(100, Math.max(0, weapon.hit + unit.stats.skill * 2))
+
+  // AVOID = (EFFECTIVE_SPEED * 2) + Luck + terrain avoid bonus
+  const avoid = effectiveSpeed * 2 + unit.stats.luck + terrainData.avoidBonus
+
+  // CRIT = Weapon Crit + (Skill / 2)
+  const crit = Math.min(100, Math.max(0, weapon.crit + Math.floor(unit.stats.skill / 2)))
+
+  return { attack, hit, crit, avoid, effectiveSpeed }
+}
+
+/**
+ * Calculate damage dealt to defender including terrain bonuses
+ */
+export function calculateDamage(
+  attackerStats: CombatStats,
+  defender: Unit,
+  weapon: Weapon,
+  defenderTerrainType = "grass",
+): number {
+  const terrainData = getTerrainData(defenderTerrainType)
+
+  // Physical vs Magical damage
+  const defenderDefense =
+    weapon.type === "magic"
+      ? defender.stats.res + terrainData.defenseBonus
+      : defender.stats.def + terrainData.defenseBonus
+
+  // Damage is always minimum 0 (cannot heal by attacking)
+  return Math.max(0, attackerStats.attack - defenderDefense)
 }
 
 /**
@@ -45,23 +95,27 @@ export function calculateCombatPreview(
   defender: Unit,
   attackerWeapon: Weapon,
   defenderWeapon?: Weapon,
+  attackerTerrainType = "grass",
+  defenderTerrainType = "grass",
 ): CombatPreview {
-  const attackerStats = calculateCombatStats(attacker, attackerWeapon)
+  const attackerStats = calculateCombatStats(attacker, attackerWeapon, attackerTerrainType)
   const defenderStats = defenderWeapon
-    ? calculateCombatStats(defender, defenderWeapon)
-    : { attack: 0, hit: 0, crit: 0, avoid: 0 }
+    ? calculateCombatStats(defender, defenderWeapon, defenderTerrainType)
+    : { attack: 0, hit: 0, crit: 0, avoid: 0, effectiveSpeed: 0 }
 
-  // Calculate actual hit rates
+  // Calculate actual hit rates: HIT - Defender AVOID
   const attackerHitRate = Math.max(0, Math.min(100, attackerStats.hit - defenderStats.avoid))
   const defenderHitRate = Math.max(0, Math.min(100, defenderStats.hit - attackerStats.avoid))
 
-  // Calculate damage
-  const attackerDamage = Math.max(0, attackerStats.attack - defender.stats.def)
-  const defenderDamage = Math.max(0, defenderStats.attack - attacker.stats.def)
+  // Calculate damage including terrain
+  const attackerDamage = calculateDamage(attackerStats, defender, attackerWeapon, defenderTerrainType)
+  const defenderDamage = defenderWeapon
+    ? calculateDamage(defenderStats, attacker, defenderWeapon, attackerTerrainType)
+    : 0
 
-  // Check for doubling (speed difference of 4+)
-  const attackerCanDouble = attacker.stats.spd >= defender.stats.spd + 4
-  const defenderCanDouble = defender.stats.spd >= attacker.stats.spd + 4
+  // Check for doubling: EFFECTIVE_SPEED difference >= 4
+  const attackerCanDouble = attackerStats.effectiveSpeed >= defenderStats.effectiveSpeed + 4
+  const defenderCanDouble = defenderStats.effectiveSpeed >= attackerStats.effectiveSpeed + 4
 
   // Check if defender can counter (has weapon and is in range)
   const defenderCanCounter = !!defenderWeapon
@@ -74,8 +128,8 @@ export function calculateCombatPreview(
     attackerDamage,
     defenderDamage,
     attackerCanDouble,
+    defenderCanDouble,
     defenderCanCounter,
-    defenderCanCounter: defenderCanCounter,
   }
 }
 
@@ -89,6 +143,7 @@ export function executeAttack(
   hitRate: number,
   critRate: number,
   baseDamage: number,
+  defenderLuck: number,
 ): AttackResult {
   const hitRoll = Math.random() * 100
   const hit = hitRoll <= hitRate
@@ -97,8 +152,12 @@ export function executeAttack(
     return { hit: false, crit: false, damage: 0 }
   }
 
+  // CRIT calculation: Weapon Crit + (Skill / 2) - Defender LUCK
+  const finalCritRate = Math.max(0, critRate - defenderLuck)
   const critRoll = Math.random() * 100
-  const crit = critRoll <= critRate
+  const crit = critRoll <= finalCritRate
+
+  // Critical hits do 3x damage
   const damage = crit ? baseDamage * 3 : baseDamage
 
   return { hit: true, crit, damage }
@@ -106,14 +165,24 @@ export function executeAttack(
 
 /**
  * Execute complete combat sequence and return final result
+ * Properly handles unit death at each step
  */
 export function executeCombat(
   attacker: Unit,
   defender: Unit,
   attackerWeapon: Weapon,
   defenderWeapon?: Weapon,
+  attackerTerrainType = "grass",
+  defenderTerrainType = "grass",
 ): CombatResult {
-  const preview = calculateCombatPreview(attacker, defender, attackerWeapon, defenderWeapon)
+  const preview = calculateCombatPreview(
+    attacker,
+    defender,
+    attackerWeapon,
+    defenderWeapon,
+    attackerTerrainType,
+    defenderTerrainType,
+  )
 
   let totalAttackerDamage = 0
   let totalDefenderDamage = 0
@@ -134,6 +203,7 @@ export function executeCombat(
     preview.attackerHitRate,
     preview.attackerStats.crit,
     preview.attackerDamage,
+    defender.stats.luck,
   )
 
   if (firstAttack.hit) {
@@ -152,6 +222,7 @@ export function executeCombat(
       preview.defenderHitRate,
       preview.defenderStats.crit,
       preview.defenderDamage,
+      attacker.stats.luck,
     )
 
     if (counterAttack.hit) {
@@ -171,6 +242,7 @@ export function executeCombat(
       preview.attackerHitRate,
       preview.attackerStats.crit,
       preview.attackerDamage,
+      defender.stats.luck,
     )
 
     if (secondAttack.hit) {
@@ -196,6 +268,7 @@ export function executeCombat(
       preview.defenderHitRate,
       preview.defenderStats.crit,
       preview.defenderDamage,
+      attacker.stats.luck,
     )
 
     if (secondCounter.hit) {
@@ -217,14 +290,10 @@ export function executeCombat(
 }
 
 /**
- * Apply combat result to units (updates their HP)
+ * Apply combat result to units and return defeat status for BOTH units
  */
-export function applyCombatResult(
-  attacker: Unit,
-  defender: Unit,
-  result: CombatResult,
-): { attackerDefeated: boolean; defenderDefeated: boolean } {
-  // Apply damage
+export function applyCombatResult(attacker: Unit, defender: Unit, result: CombatResult): CombatOutcome {
+  // Apply damage to both units
   attacker.stats.hp = Math.max(0, attacker.stats.hp - result.defenderDamage)
   defender.stats.hp = Math.max(0, defender.stats.hp - result.attackerDamage)
 

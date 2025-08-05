@@ -20,6 +20,7 @@ import CombatAnimation from "@/components/combat-animation"
 import TradeInterface from "@/components/trade-interface"
 import AllySelection from "@/components/ally-selection"
 import CombatPreview from "@/components/combat-preview"
+import { applyCombatResult } from "@/lib/combat-utils"
 
 interface Unit {
   id: string
@@ -63,6 +64,7 @@ interface Unit {
     range: string
     uses: number
     maxUses: number
+    weight?: number
     equipped?: boolean
   }>
   weaponLevels: Array<{
@@ -121,7 +123,7 @@ export default function GameMap() {
   const [showAllySelection, setShowAllySelection] = useState(false)
   const [tradePartner, setTradePartner] = useState<Unit | null>(null)
 
-  // Sample units data
+  // Sample units data with weight added to weapons
   const [units] = useState<Unit[]>([
     {
       id: "eliwood",
@@ -166,6 +168,7 @@ export default function GameMap() {
           range: "1",
           uses: 40,
           maxUses: 40,
+          weight: 5,
           equipped: true,
         },
       ],
@@ -217,6 +220,7 @@ export default function GameMap() {
           range: "1",
           uses: 45,
           maxUses: 45,
+          weight: 10,
           equipped: true,
         },
       ],
@@ -268,6 +272,7 @@ export default function GameMap() {
           range: "2",
           uses: 45,
           maxUses: 45,
+          weight: 7,
           equipped: true,
         },
       ],
@@ -319,6 +324,7 @@ export default function GameMap() {
           range: "1",
           uses: 30,
           maxUses: 30,
+          weight: 14,
           equipped: true,
         },
       ],
@@ -697,16 +703,16 @@ export default function GameMap() {
     setShowActionMenu(true)
   }
 
-  // Update handleCombatComplete to check for auto-phase end
+  // Update handleCombatComplete to check for auto-phase end and handle both unit deaths
   const handleCombatComplete = (result: any) => {
     setShowCombatAnimation(false)
 
-    // Apply damage
-    if (result.attackerDamage > 0 && combatTarget && combatTargetPosition) {
-      combatTarget.stats.hp = Math.max(0, combatTarget.stats.hp - result.attackerDamage)
+    // Apply combat result using the utility function - handles BOTH units
+    if (activeUnit && combatTarget) {
+      const { attackerDefeated, defenderDefeated } = applyCombatResult(activeUnit, combatTarget, result)
 
-      // Remove defeated enemy
-      if (combatTarget.stats.hp <= 0) {
+      // Remove defeated units from the map
+      if (defenderDefeated && combatTargetPosition) {
         setGameMap((prevMap) => {
           const newMap = prevMap.map((row) => [...row])
           newMap[combatTargetPosition.y][combatTargetPosition.x] = {
@@ -716,14 +722,21 @@ export default function GameMap() {
           return newMap
         })
       }
+
+      if (attackerDefeated && activeUnitPosition) {
+        setGameMap((prevMap) => {
+          const newMap = prevMap.map((row) => [...row])
+          newMap[activeUnitPosition.y][activeUnitPosition.x] = {
+            ...newMap[activeUnitPosition.y][activeUnitPosition.x],
+            unit: undefined,
+          }
+          return newMap
+        })
+      }
     }
 
-    if (result.defenderDamage > 0 && activeUnit) {
-      activeUnit.stats.hp = Math.max(0, activeUnit.stats.hp - result.defenderDamage)
-    }
-
-    // Mark unit as moved
-    if (activeUnit) {
+    // Mark unit as moved (if still alive)
+    if (activeUnit && activeUnit.stats.hp > 0) {
       setMovedUnits((prev) => {
         const newMovedUnits = new Set([...prev, activeUnit.id])
 
@@ -999,15 +1012,22 @@ export default function GameMap() {
         />
       )}
 
-      {showCombatAnimation && activeUnit && combatTarget && selectedWeapon && (
-        <CombatAnimation
-          attacker={activeUnit}
-          defender={combatTarget}
-          attackerWeapon={selectedWeapon}
-          defenderWeapon={combatTarget.inventory.find((w: any) => w.equipped)}
-          onComplete={handleCombatComplete}
-        />
-      )}
+      {showCombatAnimation &&
+        activeUnit &&
+        combatTarget &&
+        selectedWeapon &&
+        activeUnitPosition &&
+        combatTargetPosition && (
+          <CombatAnimation
+            attacker={activeUnit}
+            defender={combatTarget}
+            attackerWeapon={selectedWeapon}
+            defenderWeapon={combatTarget.inventory.find((w: any) => w.equipped)}
+            attackerTerrainType={gameMap[activeUnitPosition.y][activeUnitPosition.x].type}
+            defenderTerrainType={gameMap[combatTargetPosition.y][combatTargetPosition.x].type}
+            onComplete={handleCombatComplete}
+          />
+        )}
 
       {showAllySelection && activeUnit && activeUnitPosition && (
         <AllySelection
@@ -1026,7 +1046,7 @@ export default function GameMap() {
         />
       )}
 
-      {showCombatPreview && activeUnit && combatTarget && selectedWeapon && (
+      {showCombatPreview && activeUnit && combatTarget && (
         <CombatPreview
           attacker={activeUnit}
           defender={combatTarget}

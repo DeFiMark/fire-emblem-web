@@ -41,6 +41,7 @@ export interface Weapon {
   range: string
   uses: number
   maxUses: number
+  weight?: number // Added for proper speed calculations
   equipped?: boolean
 }
 
