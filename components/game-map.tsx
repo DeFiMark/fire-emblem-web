@@ -21,6 +21,7 @@ import TradeInterface from "@/components/trade-interface"
 import AllySelection from "@/components/ally-selection"
 import CombatPreview from "@/components/combat-preview"
 import { applyCombatResult, levelUpUnit } from "@/lib/combat-utils"
+import ExpPopup from "@/components/exp-popup"
 
 interface Unit {
   id: string
@@ -123,6 +124,14 @@ export default function GameMap() {
   const [showTradeInterface, setShowTradeInterface] = useState(false)
   const [showAllySelection, setShowAllySelection] = useState(false)
   const [tradePartner, setTradePartner] = useState<Unit | null>(null)
+
+  const [showExpPopup, setShowExpPopup] = useState(false)
+  const [expPopupData, setExpPopupData] = useState<{
+    unit: Unit
+    expGained: number
+    leveledUp: boolean
+    statGains?: Record<string, number>
+  } | null>(null)
 
   // Sample units data with weight added to weapons
   const [units] = useState<Unit[]>([
@@ -719,7 +728,7 @@ export default function GameMap() {
     setShowActionMenu(true)
   }
 
-  // Update handleCombatComplete to handle EXP and level ups
+  // Update handleCombatComplete to show EXP popup and fix phase transition
   const handleCombatComplete = (result: any) => {
     setShowCombatAnimation(false)
 
@@ -727,49 +736,90 @@ export default function GameMap() {
     if (activeUnit && combatTarget) {
       const outcome = applyCombatResult(activeUnit, combatTarget, result)
 
-      // Handle level ups
+      // Handle attacker level up
+      let attackerStatGains: Record<string, number> | undefined
       if (activeUnit.exp >= 100 && !outcome.attackerDefeated) {
-        const gains = levelUpUnit(activeUnit)
-        console.log(`${activeUnit.name} leveled up!`, gains)
-        // TODO: Show level up animation/dialog
+        attackerStatGains = levelUpUnit(activeUnit)
+        console.log(`${activeUnit.name} leveled up!`, attackerStatGains)
       }
 
+      // Handle defender level up (if applicable)
       if (combatTarget.exp >= 100 && !outcome.defenderDefeated) {
-        const gains = levelUpUnit(combatTarget)
-        console.log(`${combatTarget.name} leveled up!`, gains)
-        // TODO: Show level up animation/dialog
+        const defenderStatGains = levelUpUnit(combatTarget)
+        console.log(`${combatTarget.name} leveled up!`, defenderStatGains)
       }
 
-      // Remove defeated units from the map
-      if (outcome.defenderDefeated && combatTargetPosition) {
-        setGameMap((prevMap) => {
-          const newMap = prevMap.map((row) => [...row])
-          newMap[combatTargetPosition.y][combatTargetPosition.x] = {
-            ...newMap[combatTargetPosition.y][combatTargetPosition.x],
-            unit: undefined,
+      // Show EXP popup for the attacking unit (player units only)
+      if (activeUnit.team === "player" && outcome.attackerExpGained > 0) {
+        setExpPopupData({
+          unit: activeUnit,
+          expGained: outcome.attackerExpGained,
+          leveledUp: !!attackerStatGains,
+          statGains: attackerStatGains,
+        })
+        setShowExpPopup(true)
+        return // Don't continue with cleanup until EXP popup is done
+      }
+
+      // If no EXP popup needed, continue with normal cleanup
+      finalizeCombat(outcome)
+    }
+  }
+
+  // Add new function to handle combat finalization
+  const finalizeCombat = (outcome: any) => {
+    // Remove defeated units from the map
+    if (outcome.defenderDefeated && combatTargetPosition) {
+      setGameMap((prevMap) => {
+        const newMap = prevMap.map((row) => [...row])
+        newMap[combatTargetPosition.y][combatTargetPosition.x] = {
+          ...newMap[combatTargetPosition.y][combatTargetPosition.x],
+          unit: undefined,
+        }
+        return newMap
+      })
+    }
+
+    if (outcome.attackerDefeated && activeUnitPosition) {
+      setGameMap((prevMap) => {
+        const newMap = prevMap.map((row) => [...row])
+        newMap[activeUnitPosition.y][activeUnitPosition.x] = {
+          ...newMap[activeUnitPosition.y][activeUnitPosition.x],
+          unit: undefined,
+        }
+        return newMap
+      })
+    }
+
+    // Mark unit as moved (if still alive)
+    if (activeUnit && activeUnit.stats.hp > 0) {
+      setMovedUnits((prev) => {
+        const newMovedUnits = new Set([...prev, activeUnit.id])
+
+        // Check for phase transition immediately after updating moved units
+        setTimeout(() => {
+          // Get all living player units from the current map state
+          const livingPlayerUnits: Unit[] = []
+          for (let y = 0; y < gameMap.length; y++) {
+            for (let x = 0; x < gameMap[y].length; x++) {
+              const unit = gameMap[y][x].unit
+              if (unit && unit.team === "player") {
+                livingPlayerUnits.push(unit)
+              }
+            }
           }
-          return newMap
-        })
-      }
 
-      if (outcome.attackerDefeated && activeUnitPosition) {
-        setGameMap((prevMap) => {
-          const newMap = prevMap.map((row) => [...row])
-          newMap[activeUnitPosition.y][activeUnitPosition.x] = {
-            ...newMap[activeUnitPosition.y][activeUnitPosition.x],
-            unit: undefined,
+          // Check if all living player units have moved
+          const allMoved = livingPlayerUnits.length > 0 && livingPlayerUnits.every((unit) => newMovedUnits.has(unit.id))
+
+          if (allMoved) {
+            setShowPhaseTransition(true)
+            setCurrentPhase("Enemy")
           }
-          return newMap
-        })
-      }
+        }, 100)
 
-      // Mark unit as moved (if still alive)
-      if (activeUnit && activeUnit.stats.hp > 0) {
-        setMovedUnits((prev) => {
-          const newMovedUnits = new Set([...prev, activeUnit.id])
-          return newMovedUnits
-        })
-      }
+        return newMovedUnits
+      })
     }
 
     // Reset state
@@ -784,14 +834,24 @@ export default function GameMap() {
     setMovementRange(new Set())
     setAttackRange(new Set())
     setCurrentPath([])
+  }
 
-    // Check for phase transition after state updates
-    setTimeout(() => {
-      if (checkAllPlayerUnitsMoved()) {
-        setShowPhaseTransition(true)
-        setCurrentPhase("Enemy")
-      }
-    }, 100)
+  // Add handler for EXP popup completion
+  const handleExpPopupComplete = () => {
+    setShowExpPopup(false)
+
+    if (expPopupData && activeUnit && combatTarget) {
+      // Now finalize the combat
+      const outcome = applyCombatResult(activeUnit, combatTarget, {
+        attackerDamage: 0,
+        defenderDamage: 0,
+        attackerHit: false,
+        defenderHit: false,
+      })
+      finalizeCombat(outcome)
+    }
+
+    setExpPopupData(null)
   }
 
   const handleActionMenuCancel = () => {
@@ -1081,6 +1141,16 @@ export default function GameMap() {
           defender={combatTarget}
           onConfirm={handleCombatPreviewConfirm}
           onCancel={handleCombatPreviewCancel}
+        />
+      )}
+
+      {showExpPopup && expPopupData && (
+        <ExpPopup
+          unit={expPopupData.unit}
+          expGained={expPopupData.expGained}
+          leveledUp={expPopupData.leveledUp}
+          statGains={expPopupData.statGains}
+          onComplete={handleExpPopupComplete}
         />
       )}
     </div>
