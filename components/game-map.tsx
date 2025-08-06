@@ -1013,24 +1013,30 @@ export default function GameMap() {
             backgroundSize: "cover",
             backgroundPosition: "center",
             backgroundRepeat: "no-repeat",
-            backgroundColor: tile.type === "grass"
-              ? "#4ade80"
-              : tile.type === "forest"
-                ? "#16a34a"
-                : tile.type === "mountain"
-                  ? "#6b7280"
-                  : tile.type === "water"
-                    ? "#3b82f6"
-                    : tile.type === "beach"
-                      ? "#fbbf24"
-                      : tile.type === "wall"
-                        ? "#374151"
-                        : "#4ade80"
           }}
-        />
+        >
+          {/* Fallback color - only shows if image fails to load */}
+          <div 
+            className={`absolute inset-0 -z-10 ${
+              tile.type === "grass"
+                ? "bg-green-400"
+                : tile.type === "forest"
+                  ? "bg-green-600"
+                  : tile.type === "mountain"
+                    ? "bg-gray-500"
+                    : tile.type === "water"
+                      ? "bg-blue-500"
+                      : tile.type === "beach"
+                        ? "bg-yellow-400"
+                        : tile.type === "wall"
+                          ? "bg-gray-700"
+                          : "bg-green-400"
+            }`}
+          />
+        </div>
 
         {/* Tile type indicator - small emoji in corner */}
-        <div className="absolute top-0.5 right-0.5 pointer-events-none">
+        <div className="absolute top-0.5 right-0.5 pointer-events-none z-10">
           <span className="text-xs drop-shadow-md">
             {tile.type === "grass"
               ? "🌱"
