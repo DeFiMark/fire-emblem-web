@@ -1005,7 +1005,7 @@ export default function GameMap() {
           boxSizing: "border-box",
         }}
       >
-        {/* Tile background - ensure proper loading and fallback */}
+        {/* Tile background - main image should fill entire tile */}
         <div
           className="absolute inset-0"
           style={{
@@ -1013,52 +1013,39 @@ export default function GameMap() {
             backgroundSize: "cover",
             backgroundPosition: "center",
             backgroundRepeat: "no-repeat",
+            backgroundColor: tile.type === "grass"
+              ? "#4ade80"
+              : tile.type === "forest"
+                ? "#16a34a"
+                : tile.type === "mountain"
+                  ? "#6b7280"
+                  : tile.type === "water"
+                    ? "#3b82f6"
+                    : tile.type === "beach"
+                      ? "#fbbf24"
+                      : tile.type === "wall"
+                        ? "#374151"
+                        : "#4ade80"
           }}
-        >
-          {/* Fallback color pattern based on tile type - only show if image fails to load */}
-          <div
-            className={`absolute inset-0 ${
-              tile.type === "grass"
-                ? "bg-green-400"
-                : tile.type === "forest"
-                  ? "bg-green-600"
-                  : tile.type === "mountain"
-                    ? "bg-gray-500"
-                    : tile.type === "water"
-                      ? "bg-blue-500"
-                      : tile.type === "beach"
-                        ? "bg-yellow-400"
-                        : tile.type === "wall"
-                          ? "bg-gray-700"
-                          : "bg-green-400"
-            }`}
-            style={{
-              // Only show fallback if image fails to load
-              backgroundImage: `url(${tile.image})`,
-              backgroundSize: "cover",
-              backgroundPosition: "center",
-              backgroundRepeat: "no-repeat",
-            }}
-          />
+        />
 
-          {/* Tile type indicator - positioned in corner */}
-          <div className="absolute top-0 right-0 p-0.5">
-            <span className="text-xs drop-shadow-md">
-              {tile.type === "grass"
-                ? "🌱"
-                : tile.type === "forest"
-                  ? "🌲"
-                  : tile.type === "mountain"
-                    ? "⛰️"
-                    : tile.type === "water"
-                      ? "🌊"
-                      : tile.type === "beach"
-                        ? "🏖️"
-                        : tile.type === "wall"
-                          ? "🧱"
-                          : "🌱"}
-            </span>
-          </div>
+        {/* Tile type indicator - small emoji in corner */}
+        <div className="absolute top-0.5 right-0.5 pointer-events-none">
+          <span className="text-xs drop-shadow-md">
+            {tile.type === "grass"
+              ? "🌱"
+              : tile.type === "forest"
+                ? "🌲"
+                : tile.type === "mountain"
+                  ? "⛰️"
+                  : tile.type === "water"
+                    ? "🌊"
+                    : tile.type === "beach"
+                      ? "🏖️"
+                      : tile.type === "wall"
+                        ? "🧱"
+                        : "🌱"}
+          </span>
         </div>
 
         {/* Selection highlight */}
